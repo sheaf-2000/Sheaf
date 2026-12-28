@@ -10,8 +10,8 @@ const require = createRequire(import.meta.url);
 
 // ---- 1. contracts
 const solc = require("solc");
-const names = ["IndexVault", "EarnVault", "PushOracle", "TestUSD", "TestStock", "TestExchange"];
-const files = ["src/IndexVault.sol", "src/EarnVault.sol", "src/PushOracle.sol", "src/testnet/TestUSD.sol", "src/testnet/TestStock.sol", "src/testnet/TestExchange.sol"];
+const names = ["IndexVault", "EarnVault", "BundleFactory", "PushOracle", "TestUSD", "TestStock", "TestExchange"];
+const files = ["src/IndexVault.sol", "src/EarnVault.sol", "src/BundleFactory.sol", "src/PushOracle.sol", "src/testnet/TestUSD.sol", "src/testnet/TestStock.sol", "src/testnet/TestExchange.sol"];
 const input = {
   language: "Solidity",
   sources: Object.fromEntries(files.map((f) => [f, { content: readFileSync(f, "utf8") }])),

@@ -1,13 +1,14 @@
 // Sheaf: start-up, wallet, data loading, and every click and keystroke.
 import { createPublicClient, createWalletClient, http, custom, formatUnits, parseAbi } from "./vendor.js";
-import { readStatic, readPrices, readVault, readWallet, readActivity, getTestUsd, deposit, redeem, redeemInKind, rebalance, readEarn } from "./lib.js";
+import { readStatic, readPrices, readVault, readWallet, readActivity, getTestUsd, deposit, redeem, redeemInKind, rebalance, readEarn, readMadeList, findMade } from "./lib.js";
 import {
   state, params, chain, chainId, explorer, $, esc, route, blankForm, num, short, title, txLink,
-  parseAmount, explain, toast,
+  parseAmount, explain, toast, bySymbol,
 } from "./core.js";
 import { VIEWS, pageTitle, quoteHtml, rodsOf, specOut, flatStage } from "./views.js";
 import { machineOut, tmLabels } from "./home.js";
 import { earnInput, earnClick, earnSubmit } from "./earn.js";
+import { makeInput, makeClick, makeSubmit, draft } from "./make.js";
 import { hangCord } from "./cord.js";
 import { bindCharts } from "./charts.js";
 
@@ -45,10 +46,10 @@ let stage = null;
 import("./stage.js").then((m) => { stage = m.createStage(); stage.theme(isLight()); syncStage(); }).catch(() => { stage = flatStage(); syncStage(); });
 /** Puts the 3D bundle into whichever page has a place for it, showing that page's index. */
 function syncStage() {
-  const slot = $(".stage-slot"), v = currentVault() ?? state.vaults[state.ui.specIdx];
+  const slot = $(".stage-slot"), v = route().name === "make" ? draft() : currentVault() ?? state.vaults[state.ui.specIdx];
   if (!stage || !slot || !v) return;
   const f = state.form;
-  stage.set(rodsOf(v), route().name === "index" ? f.tab === "withdraw" && f.mode === "kind" : !!state.ui.loose);
+  stage.set(rodsOf(v), route().name === "index" ? f.tab === "withdraw" && f.mode === "kind" : route().name === "home" && !!state.ui.loose);
   if (stage.el.parentElement !== slot) { slot.replaceChildren(stage.el); stage.resize(); }
 }
 hangCord($("#cord"), flipTheme);
@@ -62,10 +63,16 @@ function renderChrome() {
   $("#net").textContent = chain?.name ?? "Unknown network";
   $("#connect").textContent = state.user ? short(state.user) : "Connect wallet";
 }
-let lastHtml = "";
-function render() {
+let lastHtml = "", waiting = false;
+/** True while someone is typing in the page: a redraw then would close a phone's keyboard. */
+const typing = () => view.contains(document.activeElement) && document.activeElement.matches("input:not([type=range]):not([type=radio])");
+view.addEventListener("focusout", () => setTimeout(() => { if (waiting && !typing()) render(); }, 350));
+/** `quiet` marks a redraw nobody asked for, such as new prices. It waits until typing stops. */
+function render(quiet) {
   renderChrome();
   if (!state.dep || !state.vaults.length) return;
+  if (quiet === true && typing()) { waiting = true; return; }
+  waiting = false;
   const r = route();
   document.title = pageTitle(r);
   const html = VIEWS[r.name](r);
@@ -76,7 +83,7 @@ function render() {
     for (const id of open) document.getElementById(id)?.setAttribute("open", "");
     const el = focusId && view.querySelector("#" + CSS.escape(focusId));
     if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(caret, caret); } catch {} }
-    if ($("#strip")) $("#strip").style.animationDelay = `-${(performance.now() / 1000) % 60}s`; // keeps rolling across redraws
+    if ($("#strip")) $("#strip").style.animationDelay = `-${(performance.now() / 1000) % (state.prices.length * 5)}s`; // keeps rolling across redraws
   }
   document.body.dataset.page = r.name;
   updateQuote();
@@ -85,7 +92,7 @@ function render() {
 }
 function currentVault() {
   const r = route();
-  return r.name === "index" ? state.vaults.find((v) => v.symbol === r.arg) : null;
+  return r.name === "index" ? bySymbol(r.arg) : null;
 }
 function updateQuote() {
   const v = currentVault(), q = $("#quote");
@@ -109,7 +116,8 @@ window.addEventListener("hashchange", () => {
   scrollTo(0, 0);
   render();
   view.focus({ preventScroll: true });
-  if (r.name === "ledger" && !state.activity) loadActivity();
+  loadMade();
+  if (r.name === "ledger" || currentVault()?.maker) loadActivity(true);
   if (r.name === "proof") loadProof();
 });
 
@@ -122,7 +130,8 @@ async function act(pending, fn, done) {
   render();
   try {
     const hash = await fn((step) => toast(esc(step), "", true));
-    await refresh();
+    await Promise.all([refresh(), loadMade(true)]);
+    if (state.after) { location.hash = state.after; state.after = null; }
     toast(`${esc(done)} ${hash ? txLink(hash) : ""}`, "ok");
     stage?.pulse();
     loadActivity(true);
@@ -137,6 +146,7 @@ async function act(pending, fn, done) {
 
 view.addEventListener("input", (ev) => {
   if (ev.target.dataset.ein != null) return earnInput(ev.target);
+  if (ev.target.dataset.mkin != null) return makeInput(ev.target);
   if (ev.target.id === "amt") { state.form.amount = ev.target.value; setMsg(""); updateQuote(); }
   if (ev.target.type === "range") {
     state.ui[ev.target.id === "tm-amt" ? "tmAmt" : "tmBack"] = ev.target.value;
@@ -149,10 +159,11 @@ view.addEventListener("change", (ev) => {
   if (ev.target.name === "mode") { state.form.mode = ev.target.value; updateQuote(); syncStage(); }
   });
 view.addEventListener("click", (ev) => {
-  const t = ev.target.closest("[data-tab],[data-do],[data-copy],[data-pane],[data-range],[data-filter],[data-spec],[data-loose],[data-carry],[data-watch],[data-step],[data-code],[data-earn]");
+  const t = ev.target.closest("[data-tab],[data-do],[data-copy],[data-pane],[data-range],[data-filter],[data-spec],[data-loose],[data-carry],[data-watch],[data-step],[data-code],[data-earn],[data-mk]");
   if (!t) return;
   const d = t.dataset, v = currentVault();
   if (d.tab) { state.form = { ...blankForm(), tab: d.tab }; render(); $("#amt")?.focus(); return; }
+  if (d.mk) return makeClick(d.mk, render, () => loadMade(true));
   if (d.earn) return earnClick(d.earn, t, act, render);
   if (d.pane) { state.ui.pane = d.pane; render(); return; }
   if (d.range) { state.ui.range = d.range; render(); return; }
@@ -180,6 +191,7 @@ view.addEventListener("click", (ev) => {
 });
 view.addEventListener("submit", (ev) => {
   ev.preventDefault();
+  if (ev.target.dataset.mkform != null) return state.user ? makeSubmit(act) : connect();
   if (ev.target.dataset.eform) return state.user ? earnSubmit(ev.target.dataset.eform, act) : connect();
   if (ev.target.id !== "trade") return;
   const v = currentVault(), f = state.form;
@@ -230,7 +242,7 @@ async function connect(silent = false) {
     state.wallet = createWalletClient({ account: accounts[0], chain, transport: custom(eth) });
     eth.on?.("accountsChanged", () => location.reload());
     eth.on?.("chainChanged", () => location.reload());
-    await refresh();
+    await Promise.all([refresh(), loadMade(true)]);
   } catch (e) {
     if (!silent) toast(esc(explain(e)), "err");
   }
@@ -248,7 +260,28 @@ async function refresh() {
   const earn = dep.earn ? await readEarn(pub, dep, vaults, user).catch(() => state.earn) : null;
   Object.assign(state, { vaults, prices, purse, earn });
   $("#net").classList.remove("off");
-  render();
+  render(true);
+}
+/** Bundles people made. Read again only where they are on show, or when `force` says so. */
+let madeAsk = 0;
+async function loadMade(force = false) {
+  const { dep, pub, user } = state, r = route();
+  if (!dep?.factory) return;
+  const own = r.name === "index" && !state.vaults.some((v) => v.symbol === r.arg);
+  if (!force && state.made && !own && !["make", "portfolio", "home"].includes(r.name)) return;
+  const ask = ++madeAsk;
+  try {
+    const made = await readMadeList(pub, dep, user, state.ui.make?.shown ?? 12);
+    if (own && !made.list.some((v) => v.symbol === r.arg)) {
+      const one = await findMade(pub, dep, r.arg, user);
+      if (one) made.list.push(one); else state.missing = r.arg;
+    }
+    if (ask !== madeAsk) return; // a newer read is on its way
+    const first = !state.made && currentVault()?.maker === undefined;
+    state.made = made;
+    if (first && currentVault()?.maker) loadActivity(true);
+  } catch { if (own && !bySymbol(r.arg)) state.missing = r.arg; }
+  if (!state.busy) render(true);
 }
 async function loadActivity(fresh = false, older = false) {
   const a = state.activity ?? { events: [], older: undefined };
@@ -256,13 +289,14 @@ async function loadActivity(fresh = false, older = false) {
   state.activity = { ...a, loading: true, error: null };
   if (!fresh) render();
   try {
-    const res = await readActivity(state.pub, state.dep, older && a.older != null ? a.older : undefined);
+    const v = currentVault(), extra = v?.maker ? [v.address] : route().name === "ledger" ? (state.made?.list ?? []).slice(0, 8).map((x) => x.address) : [];
+    const res = await readActivity(state.pub, { ...state.dep, vaults: [...state.dep.vaults, ...extra] }, older && a.older != null ? a.older : undefined);
     const more = typeof res.older === "bigint" || typeof a.older === "bigint" ? [...a.events, ...res.events] : res.events;
     state.activity = older ? { events: more, older: res.older, loading: false, paged: true } : { events: res.events, older: res.older, loading: false };
   } catch (e) {
     state.activity = { ...a, loading: false, error: explain(e) };
   }
-  if (!state.busy) render();
+  if (!state.busy) render(true);
 }
 /** A year of real daily closing prices, for the charts and the day changes. */
 async function loadHistory() {
@@ -274,7 +308,7 @@ async function loadHistory() {
   } catch {
     state.hist = state.hist?.dates ? state.hist : { error: true };
   }
-  if (!state.busy) render();
+  if (!state.busy) render(true);
 }
 const PROOF = parseAbi([
   "function keeper() view returns (address)", "function owner() view returns (address)", "function treasury() view returns (address)",
@@ -290,7 +324,7 @@ async function loadProof() {
       read(dep.vaults[0], "MAX_REBALANCE_LOSS_BPS"), read(dep.vaults[0], "MAX_FEE_BPS"),
     ]);
     state.proof = { keeper, owner, treasury, maxLossBps: Number(maxLoss), maxFeeBps: Number(maxFee), keeperEth: await pub.getBalance({ address: keeper }) };
-    if (!state.busy) render();
+    if (!state.busy) render(true);
   } catch {}
 }
 
@@ -300,7 +334,7 @@ async function pokeAgent() {
   try {
     const res = await fetch("/api/agent");
     const out = await res.json();
-    if (out.pushed || out.rebalanced?.length) { await refresh(); loadActivity(true); }
+    if (out.pushed || out.rebalanced?.length) { await refresh(); loadMade(); loadActivity(true); }
   } catch {}
 }
 
@@ -317,7 +351,7 @@ async function start() {
     view.innerHTML = `<div class="page-head"><h1>Not deployed yet</h1><p>The index contracts are not on ${esc(chain.name)} yet. Run the deploy script, add <code>deployments.${chainId}.json</code> to this site, and reload.</p></div>`;
     return;
   }
-  state.pub = createPublicClient({ chain, transport: http(params.get("rpc") ?? undefined) });
+  state.pub = createPublicClient({ chain, transport: http(params.get("rpc") ?? undefined), batch: { multicall: { batchSize: 8192 } } });
   try {
     state.fixed = await readStatic(state.pub, state.dep);
     await refresh();
@@ -326,15 +360,16 @@ async function start() {
     view.innerHTML = `<div class="page-head"><h1>Cannot reach ${esc(chain.name)}</h1><p>${esc(explain(e))}</p><p><button class="btn" onclick="location.reload()">Try again</button></p></div>`;
     return;
   }
+  loadMade();
   connect(true);
   loadHistory();
   loadProof();
   loadActivity(true);
   pokeAgent();
-  state.pub.getBlock({ blockNumber: BigInt(state.dep.deployBlock ?? 0) }).then((b) => { state.launch = Number(b.timestamp); render(); }).catch(() => {});
+  state.pub.getBlock({ blockNumber: BigInt(state.dep.deployBlock ?? 0) }).then((b) => { state.launch = Number(b.timestamp); render(true); }).catch(() => {});
   setInterval(pokeAgent, 5 * 60 * 1000);
   setInterval(loadHistory, 30 * 60 * 1000);
-  setInterval(() => { if (!state.busy && !document.hidden) refresh().catch(() => $("#net").classList.add("off")); }, 15000);
+  setInterval(() => { if (!state.busy && !document.hidden) { refresh().catch(() => $("#net").classList.add("off")); loadMade(); } }, 15000);
   setInterval(() => { if (!state.busy && !document.hidden && !state.activity?.paged) loadActivity(true); }, 60000);
 }
 start();

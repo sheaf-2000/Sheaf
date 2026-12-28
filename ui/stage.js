@@ -125,19 +125,20 @@ export function createStage() {
   function layout() {
     const n = count, max = Math.max(0.01, ...data.map((d) => Math.abs(d.move ?? 0)));
     const ring = n > 5 ? n - 1 : n; // one in the middle once there are enough
+    const inner = n > 9 ? Math.round((n - 1) * 0.32) : 0, outer = ring - inner, wide = inner ? 1.3 : n > 5 ? 1.12 : 0.98; // two rings for a big bundle
     data.forEach((d, i) => {
       const r = rods[i], lift = ((d.move ?? 0) / max) * 0.62;
       if (loose) {
-        const gap = Math.min(0.92, 6 / n), x = (i - (n - 1) / 2) * gap;
-        r.ta.set(x, FLOOR, 0);
-        r.tb.set(x, FLOOR + 2.5 + lift * 2, 0);
+        const gap = Math.min(0.92, 6 / n), x = (i - (n - 1) / 2) * gap, z = n > 14 ? (i % 2 ? 0.3 : -0.3) : 0;
+        r.ta.set(x, FLOOR, z);
+        r.tb.set(x, FLOOR + 2.5 + lift * 2, z);
       } else {
-        const mid = ring < n && i === n - 1, a = (i / ring) * Math.PI * 2, R = mid ? 0 : n > 5 ? 1.12 : 0.98, tw = TWIST;
+        const mid = ring < n && i === n - 1, far = i < outer, a = mid ? 0 : (far ? i / outer : (i - outer) / inner + 0.07) * Math.PI * 2, R = mid ? 0 : far ? wide : wide * 0.52, tw = TWIST;
         r.ta.set(Math.cos(a - tw) * R, FLOOR, Math.sin(a - tw) * R);
         r.tb.set(Math.cos(a + tw) * R * 1.1, 2.05 + lift, Math.sin(a + tw) * R * 1.1);
       }
     });
-    tie.r = (n > 5 ? 1.12 : 0.98) * Math.cos(TWIST) + 0.25;
+    tie.r = wide * Math.cos(TWIST) + 0.25;
   }
 
   const tmp = new Vector3(), dir = new Vector3(), side = new Vector3(), pa = new Vector3(), pb = new Vector3();
@@ -184,7 +185,7 @@ export function createStage() {
     camera.position.set(ease.x * 0.9, 0.95 + ease.y * 0.45, D);
     camera.lookAt(look);
 
-    if (hover < 0 && now - focusAt > 2600 && !loose) { focus = (focus + 1) % count; focusAt = now; }
+    if (hover < 0 && now - focusAt > 2600 && (!loose || count > 9)) { focus = (focus + 1) % count; focusAt = now; }
     if (hover >= 0) { focus = hover; focusAt = now; }
     flash *= Math.exp(-dt * 1.6);
     group.updateMatrixWorld();
@@ -193,7 +194,7 @@ export function createStage() {
       const r = rods[i], used = i < count;
       r.mesh.visible = r.strip.visible = r.beam.visible = used;
       if (!used) { r.tag.style.opacity = 0; continue; }
-      const hot = i === focus && (hover >= 0 || !loose);
+      const hot = i === focus && (hover >= 0 || !loose || count > 9);
       r.lit += ((hot ? 1 : 0) - r.lit) * Math.min(1, dt * 7);
       spring(r.a, r.va, r.ta, dt);
       pb.copy(r.tb); pb.y += r.lit * 0.16;
@@ -221,7 +222,7 @@ export function createStage() {
       r.beam.material.uniforms.power.value = light ? 0.05 + r.lit * 0.2 + flash * 0.3 : 0.2 + r.lit * 0.3 + flash * 0.3;
       // name plate
       B.y += 0.2; B.project(camera);
-      r.tag.style.opacity = loose ? 1 : r.lit;
+      r.tag.style.opacity = loose && count <= 9 ? 1 : r.lit;
       r.tag.style.transform = `translate(${((B.x + 1) / 2 * W).toFixed(1)}px,${Math.max(top, (1 - B.y) / 2 * H).toFixed(1)}px) translate(-50%,-100%)`;
     }
     tie.open += ((loose ? 1 : 0) - tie.open) * (calm ? 1 : Math.min(1, dt * 5));

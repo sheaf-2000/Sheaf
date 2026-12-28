@@ -1,11 +1,12 @@
 // Chain reads and writes for Sheaf. No DOM in here, so the same code runs in the tests.
 import { parseAbi, parseEventLogs, defineChain } from "./vendor.js";
-import { vaultAbi, usdAbi, oracleAbi, erc20Abi, exchangeAbi, earnAbi } from "./abi.js";
+import { vaultAbi, usdAbi, oracleAbi, erc20Abi, exchangeAbi, earnAbi, factoryAbi } from "./abi.js";
 
 export const VAULT = parseAbi(vaultAbi);
 export const USD = parseAbi(usdAbi);
 export const ORACLE = parseAbi(oracleAbi);
 export const EARN = parseAbi(earnAbi);
+export const FACTORY = parseAbi(factoryAbi);
 const ERC20 = parseAbi(erc20Abi);
 const EXCHANGE = parseAbi(exchangeAbi);
 
@@ -16,6 +17,7 @@ export const CHAINS = {
     nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
     rpcUrls: { default: { http: ["https://rpc-gel-sepolia.inkonchain.com"] } },
     blockExplorers: { default: { name: "Blockscout", url: "https://explorer-sepolia.inkonchain.com" } },
+    contracts: { multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11" } }, // many reads in one call
     testnet: true,
   }),
   31337: defineChain({
@@ -39,7 +41,8 @@ export async function readStatic(pub, dep) {
     pub.readContract({ address: dep.exchange, abi: EXCHANGE, functionName: "SPREAD_BPS" }),
     pub.readContract({ address: dep.oracle, abi: ORACLE, functionName: "maxAge" }),
   ]);
-  return { spreadBps: Number(spreadBps), maxAge: Number(maxAge) };
+  const make = dep.factory ? await Promise.all(["minSeed", "feeBps", "driftBps"].map((functionName) => pub.readContract({ address: dep.factory, abi: FACTORY, functionName }))) : null;
+  return { spreadBps: Number(spreadBps), maxAge: Number(maxAge), make: make && { minSeed: make[0], feeBps: Number(make[1]), driftBps: Number(make[2]) } };
 }
 
 /** Latest price of every stock the oracle knows. */
@@ -153,11 +156,10 @@ export async function deposit(pub, wallet, dep, vault, usdAmount, spreadBps, onS
   if (allowance < usdAmount) {
     onStep("Step 1 of 2: approve tUSD in your wallet");
     await send(pub, wallet, { address: dep.usd, abi: USD, functionName: "approve", args: [vault.address, usdAmount] });
-    onStep("Step 2 of 2: confirm the deposit in your wallet");
-  } else {
-    onStep("Confirm the deposit in your wallet");
   }
   const { minShares } = quoteDeposit(vault, usdAmount, spreadBps);
+  await check(pub, wallet, { address: vault.address, abi: VAULT, functionName: "deposit", args: [usdAmount, minShares] }, allowance < usdAmount ? 4 : 1);
+  onStep(allowance < usdAmount ? "Step 2 of 2: confirm the deposit in your wallet" : "Confirm the deposit in your wallet");
   return send(pub, wallet, { address: vault.address, abi: VAULT, functionName: "deposit", args: [usdAmount, minShares] });
 }
 
@@ -212,11 +214,11 @@ async function check(pub, wallet, request, tries = 1) {
 async function spend(pub, wallet, dep, token, amount, request, what, onStep) {
   const owner = wallet.account.address ?? wallet.account;
   const full = { address: dep.earn, abi: EARN, ...request };
-  const allowed = amount ? await pub.readContract({ address: token, abi: USD, functionName: "allowance", args: [owner, dep.earn] }) : 0n;
+  const allowed = amount ? await pub.readContract({ address: token, abi: USD, functionName: "allowance", args: [owner, full.address] }) : 0n;
   const approve = allowed < amount;
   if (approve) {
     onStep("Step 1 of 2: approve it in your wallet");
-    await send(pub, wallet, { address: token, abi: USD, functionName: "approve", args: [dep.earn, amount] });
+    await send(pub, wallet, { address: token, abi: USD, functionName: "approve", args: [full.address, amount] });
   }
   await check(pub, wallet, full, approve ? 4 : 1);
   onStep(approve ? `Step 2 of 2: confirm ${what} in your wallet` : `Confirm ${what} in your wallet`);
@@ -238,18 +240,46 @@ export const repay = (pub, wallet, dep, vault, amount, all, debt, onStep = nothi
 export const liquidate = (pub, wallet, dep, user, index, onStep = nothing) =>
   spend(pub, wallet, dep, dep.usd, 0n, { functionName: "liquidate", args: [user, index] }, "the sale", onStep);
 
+// ------------------------------------------------------- bundles people made
+
+/** One made bundle, with who made it. */
+const readMade = async (pub, dep, b, user) => ({ ...(await readVault(pub, dep, b.vault, user)), maker: b.maker, createdAt: Number(b.createdAt) });
+/** The newest `count` bundles, plus any older one `user` holds. */
+export async function readMadeList(pub, dep, user, count) {
+  const read = (functionName, args = []) => pub.readContract({ address: dep.factory, abi: FACTORY, functionName, args });
+  const [total, rows, held] = await Promise.all([read("bundleCount"), read("bundles", [0n, 200n]), user ? read("holdings", [user, 0n, 200n]) : []]);
+  const list = await Promise.all(rows.filter((_, i) => i < count || held[i] > 0n).map((b) => readMade(pub, dep, b, user)));
+  return { total: Number(total), count, list };
+}
+/** A made bundle found by its symbol, or null. */
+export async function findMade(pub, dep, symbol, user) {
+  const read = (functionName, args = []) => pub.readContract({ address: dep.factory, abi: FACTORY, functionName, args });
+  const vault = await read("bySymbol", [symbol]);
+  if (/^0x0+$/.test(vault) || vault.toLowerCase() === dep.factory.toLowerCase()) return null;
+  const maker = await pub.readContract({ address: vault, abi: parseAbi(["function treasury() view returns (address)"]), functionName: "treasury" }); // fees go to the maker
+  return readMade(pub, dep, { vault, maker, createdAt: 0 }, user);
+}
+/** `mix` is [{ address, bps }]. Makes the bundle and puts the first `usdIn` in. */
+export async function createBundle(pub, wallet, dep, { name, symbol, mix, usdIn, minShares }, onStep = nothing) {
+  const hash = await spend(pub, wallet, dep, dep.usd, usdIn, {
+    address: dep.factory, abi: FACTORY, functionName: "create", args: [name, symbol, mix.map((m) => m.address), mix.map((m) => m.bps), usdIn, minShares],
+  }, "your bundle", onStep);
+  for (let i = 0; i < 6 && !(await findMade(pub, dep, symbol).catch(() => null)); i++) await new Promise((r) => setTimeout(r, 1000)); // wait until reads catch up
+  return hash;
+}
+
 // ------------------------------------------------------------------ activity
 
-const EVENTS = [...VAULT, ...EARN].filter((x) => x.type === "event");
+const EVENTS = [...VAULT, ...EARN, ...FACTORY].filter((x) => x.type === "event");
 const CHUNK = 1000n; // Ink's public server answers for at most this many blocks at a time
 const CHUNKS = 9n;
-const toEvent = (l, time) => ({ type: l.eventName, vault: l.address, account: l.args.user ?? l.args.owner ?? l.args.caller, args: l.args, tx: l.transactionHash, time, block: l.blockNumber, i: l.logIndex });
+const toEvent = (l, time) => ({ type: l.eventName, vault: l.address, account: l.args.user ?? l.args.owner ?? l.args.caller ?? l.args.maker, args: l.args, tx: l.transactionHash, time, block: l.blockNumber, i: l.logIndex });
 const newest = (a, b) => (a.block === b.block ? b.i - a.i : a.block > b.block ? -1 : 1);
 
 /** Everything the contracts have ever logged, newest first, a page at a time, from the block explorer. */
 async function fromExplorer(url, dep, prev) {
   const next = {}, all = [...(prev?.all ?? [])];
-  const asks = prev ? Object.entries(prev.next) : [...dep.vaults, dep.earn].filter(Boolean).map((a) => [a, null]);
+  const asks = prev ? Object.entries(prev.next) : [...dep.vaults, dep.earn, dep.factory].filter(Boolean).map((a) => [a, null]);
   await Promise.all(asks.map(async ([a, page]) => {
     const res = await fetch(`${url}/api/v2/addresses/${a}/logs${page ? `?${new URLSearchParams(page)}` : ""}`);
     if (res.status === 404) return; // nothing logged there yet
@@ -284,7 +314,7 @@ export async function readActivity(pub, dep, before) {
   const spans = [];
   for (let end = to; end >= first && spans.length < CHUNKS; end -= CHUNK) spans.push([end - CHUNK + 1n > first ? end - CHUNK + 1n : first, end]);
   const from = spans.at(-1)[0];
-  const address = [...dep.vaults, dep.earn].filter(Boolean);
+  const address = [...dep.vaults, dep.earn, dep.factory].filter(Boolean);
   const logs = (await Promise.all(spans.map(([fromBlock, toBlock]) => pub.getLogs({ address, events: EVENTS, fromBlock, toBlock })))).flat();
   const blocks = [...new Set(logs.map((l) => l.blockNumber))];
   const stamps = Object.fromEntries(await Promise.all(blocks.map(async (n) => [n, Number((await pub.getBlock({ blockNumber: n })).timestamp)])));

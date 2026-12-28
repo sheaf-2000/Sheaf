@@ -6,7 +6,7 @@ import { extname, join, normalize } from "node:path";
 
 const ROOT = new URL("../web/", import.meta.url).pathname;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".woff2": "font/woff2" };
-const TICKERS = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "COIN", "HOOD", "MSTR", "CRCL"];
+const TICKERS = JSON.parse(await readFile(join(ROOT, "deployments.763373.json"), "utf8")).stocks.map((s) => s.ticker);
 
 function history() {
   let seed = 42;
@@ -18,7 +18,7 @@ function history() {
   }
   const closes = {};
   TICKERS.forEach((t, k) => {
-    let p = 60 + k * 45;
+    let p = 60 + (k % 11) * 45;
     closes[t] = dates.map((_, i) => (t === "CRCL" && i < 20 ? null : Math.round((p *= 1 + (rand() - 0.47) * 0.045) * 100) / 100));
   });
   return { dates, closes, source: "made up for local testing", asOf: Math.floor(Date.now() / 1000) };

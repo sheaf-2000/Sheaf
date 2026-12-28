@@ -5,6 +5,7 @@ import {Script, console2} from "forge-std/Script.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IndexVault} from "../src/IndexVault.sol";
 import {EarnVault} from "../src/EarnVault.sol";
+import {BundleFactory} from "../src/BundleFactory.sol";
 import {PushOracle} from "../src/PushOracle.sol";
 import {TestUSD} from "../src/testnet/TestUSD.sol";
 import {TestStock} from "../src/testnet/TestStock.sol";
@@ -25,12 +26,13 @@ contract Deploy is Script {
 
     uint256 constant FEE_BPS = 10; // 0.10% on deposit and on redeem
     uint256 constant DRIFT_BPS = 50; // testnet: rebalance when a weight is 0.5% off target
+    uint256 constant MIN_SEED = 10e6; // the first dollars in a bundle someone makes: $10
     uint256 constant MAX_PRICE_AGE = 4 days; // covers a long weekend with markets closed
 
     function run() external {
         require(block.chainid == 763373 || block.chainid == 31337, "testnet or local only");
 
-        Stock[11] memory s = [
+        Stock[40] memory s = [
             Stock("AAPL", "Apple", 250e18),
             Stock("MSFT", "Microsoft", 480e18),
             Stock("NVDA", "Nvidia", 180e18),
@@ -41,7 +43,36 @@ contract Deploy is Script {
             Stock("COIN", "Coinbase", 250e18),
             Stock("HOOD", "Robinhood", 110e18),
             Stock("MSTR", "Strategy", 170e18),
-            Stock("CRCL", "Circle", 90e18)
+            Stock("CRCL", "Circle", 90e18),
+            Stock("AVGO", "Broadcom", 400e18),
+            Stock("AMD", "AMD", 480e18),
+            Stock("TSM", "TSMC", 345e18),
+            Stock("INTC", "Intel", 58e18),
+            Stock("ORCL", "Oracle", 117e18),
+            Stock("NFLX", "Netflix", 65e18),
+            Stock("PLTR", "Palantir", 207e18),
+            Stock("CRM", "Salesforce", 156e18),
+            Stock("UBER", "Uber", 61e18),
+            Stock("SHOP", "Shopify", 174e18),
+            Stock("RDDT", "Reddit", 112e18),
+            Stock("SPOT", "Spotify", 619e18),
+            Stock("JPM", "JPMorgan", 311e18),
+            Stock("V", "Visa", 447e18),
+            Stock("MA", "Mastercard", 683e18),
+            Stock("BAC", "Bank of America", 47e18),
+            Stock("PYPL", "PayPal", 57e18),
+            Stock("WMT", "Walmart", 124e18),
+            Stock("COST", "Costco", 1054e18),
+            Stock("KO", "Coca-Cola", 95e18),
+            Stock("MCD", "McDonald's", 289e18),
+            Stock("NKE", "Nike", 34e18),
+            Stock("SBUX", "Starbucks", 108e18),
+            Stock("DIS", "Disney", 135e18),
+            Stock("LLY", "Eli Lilly", 1349e18),
+            Stock("JNJ", "Johnson and Johnson", 260e18),
+            Stock("PFE", "Pfizer", 27e18),
+            Stock("XOM", "ExxonMobil", 161e18),
+            Stock("CVX", "Chevron", 213e18)
         ];
 
         vm.startBroadcast();
@@ -97,6 +128,12 @@ contract Deploy is Script {
         usd.drip(); // test dollars, so there is something to borrow from the start
         usd.approve(address(earn), 8_000e6);
         earn.deposit(8_000e6, deployer);
+
+        // Where anyone makes their own. Real tickers and our own symbols are kept back.
+        string[] memory reserved = new string[](s.length + 4);
+        for (uint256 i; i < s.length; i++) reserved[i] = s[i].ticker;
+        (reserved[s.length], reserved[s.length + 1], reserved[s.length + 2], reserved[s.length + 3]) = ("SMAG7", "SCRYPTO", "SHEAF", "TUSD");
+        BundleFactory factory = new BundleFactory(IERC20(address(usd)), oracle, exchange, MIN_SEED, FEE_BPS, DRIFT_BPS, tokens, reserved);
         vm.stopBroadcast();
 
         // ---- write the address book the web app and the agent read ----
@@ -115,6 +152,7 @@ contract Deploy is Script {
             '","oracle":"', vm.toString(address(oracle)),
             '","exchange":"', vm.toString(address(exchange)),
             '","earn":"', vm.toString(address(earn)),
+            '","factory":"', vm.toString(address(factory)),
             '","vaults":["', vm.toString(address(mag)), '","', vm.toString(address(crypto)),
             '"],"stocks":[', stocksJson, "]}"
         );

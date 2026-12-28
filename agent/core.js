@@ -2,12 +2,14 @@
 // and sell down any loan that has become unsafe.
 // Shared by the command-line agent (agent/agent.js) and the hosted endpoint (api/agent.js).
 import { parseAbi } from "viem";
-import { vaultAbi, oracleAbi, earnAbi } from "../web/abi.js";
+import { vaultAbi, oracleAbi, earnAbi, factoryAbi } from "../web/abi.js";
 import { fetchLivePrices, simulatePrices } from "./prices.js";
 
 const VAULT = parseAbi(vaultAbi);
 const ORACLE = parseAbi(oracleAbi);
 const EARN = parseAbi(earnAbi);
+const FACTORY = parseAbi(factoryAbi);
+const MAX_MADE = 6; // bundles people made that one pass may rebalance
 const MOVE_BPS = 20n; // push when any price moved 0.20%
 const HEARTBEAT_SEC = 6 * 3600; // or when the last push is this old
 
@@ -43,15 +45,16 @@ export async function runPass({ pub, wallet, dep, source = "live", minGapSec = 0
     out.source = live.source;
   }
   const next = current.map((p, i) => fresh[i] ?? p);
+  const known = dep.stocks.map((s, i) => [s.address, next[i]]).filter(([, p]) => p > 0n); // a stock nobody has priced yet is left out
 
   // 3. push if something moved enough, or the heartbeat is due
   const moved = next.some((p, i) => {
     const d = p > current[i] ? p - current[i] : current[i] - p;
-    return current[i] === 0n || (d * 10_000n) / current[i] >= MOVE_BPS;
+    return current[i] === 0n ? p > 0n : (d * 10_000n) / current[i] >= MOVE_BPS;
   });
-  const stale = now - Math.min(...stamps) > HEARTBEAT_SEC;
-  if (moved || stale) {
-    const hash = await write({ address: dep.oracle, abi: ORACLE, functionName: "setPrices", args: [dep.stocks.map((s) => s.address), next] });
+  const stale = now - Math.min(...stamps.filter(Boolean)) > HEARTBEAT_SEC;
+  if (known.length && (moved || stale)) {
+    const hash = await write({ address: dep.oracle, abi: ORACLE, functionName: "setPrices", args: [known.map((k) => k[0]), known.map((k) => k[1])] });
     out.pushed = true;
     out.reason = moved ? "moved" : "heartbeat";
     out.prices = Object.fromEntries(tickers.map((t, i) => [t, Number(next[i]) / 1e18]));
@@ -62,9 +65,10 @@ export async function runPass({ pub, wallet, dep, source = "live", minGapSec = 0
   }
 
   // 4. rebalance whatever has drifted past its threshold
-  for (const address of dep.vaults) {
-    const needs = await pub.readContract({ address, abi: VAULT, functionName: "needsRebalance" });
-    if (!needs) continue;
+  const made = dep.factory ? (await pub.readContract({ address: dep.factory, abi: FACTORY, functionName: "bundles", args: [0n, 100n] })).map((b) => b.vault) : [];
+  const drifted = await Promise.all([...dep.vaults, ...made].map((address) => pub.readContract({ address, abi: VAULT, functionName: "needsRebalance" }).catch(() => false)));
+  const due = [...dep.vaults.filter((_, i) => drifted[i]), ...made.filter((_, i) => drifted[dep.vaults.length + i]).slice(0, MAX_MADE)];
+  for (const address of due) {
     try {
       const hash = await write({ address, abi: VAULT, functionName: "rebalance" });
       out.rebalanced.push(address);

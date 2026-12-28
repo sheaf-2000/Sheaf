@@ -19,6 +19,12 @@ export const vaultAbi = [
   "event Redeemed(address indexed user, uint256 sharesIn, uint256 usdOut, uint256 fee)",
   "event RedeemedInKind(address indexed user, uint256 sharesIn)",
   "event Rebalanced(address indexed caller, uint256 navBefore, uint256 navAfter)",
+  "error Slippage()",
+  "error FirstDepositTooSmall()",
+  "error NoRebalanceNeeded()",
+  "error RebalanceTooCostly()",
+  "error StalePrice(address token, uint256 updatedAt)",
+  "error NoPrice(address token)",
 ];
 
 export const erc20Abi = ["function balanceOf(address) view returns (uint256)"];
@@ -72,4 +78,27 @@ export const earnAbi = [
   "error LoanIsSafe()",
   "error NothingToDo()",
   "error StalePrice(address token, uint256 updatedAt)",
+];
+
+export const factoryAbi = [
+  "struct Bundle { address vault; address maker; uint64 createdAt; }",
+  "function minSeed() view returns (uint256)",
+  "function feeBps() view returns (uint256)",
+  "function driftBps() view returns (uint256)",
+  "function bySymbol(string) view returns (address)",
+  "function bundleCount() view returns (uint256)",
+  "function bundles(uint256 skip, uint256 count) view returns (Bundle[])",
+  "function holdings(address user, uint256 skip, uint256 count) view returns (uint256[])",
+  "function create(string name, string symbol, address[] tokens, uint16[] weightsBps, uint256 usdIn, uint256 minShares) returns (address)",
+  "event Created(address indexed vault, address indexed maker, string name, string symbol, uint256 usdIn)",
+  "error BadConfig()",
+  "error BadName()",
+  "error BadSymbol()",
+  "error SymbolTaken()",
+  "error NotListed(address token)",
+  "error BadWeight()",
+  "error SeedTooSmall()",
+  "error Slippage()",
+  "error StalePrice(address token, uint256 updatedAt)",
+  "error NoPrice(address token)",
 ];

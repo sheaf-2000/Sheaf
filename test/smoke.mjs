@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createPublicClient, createWalletClient, http, privateKeyToAccount, parseUnits } from "../web/vendor.js";
-import { CHAINS, readStatic, readVault, readWallet, readActivity, getTestUsd, deposit, redeem, redeemInKind, rebalance, ORACLE, readEarn, lend, unlend, borrow, repay } from "../web/lib.js";
+import { CHAINS, readStatic, readVault, readWallet, readActivity, getTestUsd, deposit, redeem, redeemInKind, rebalance, ORACLE, readEarn, lend, unlend, borrow, repay, createBundle, readMadeList, findMade } from "../web/lib.js";
 
 const dep = JSON.parse(readFileSync(new URL("../web/deployments.31337.json", import.meta.url), "utf8"));
 const chain = CHAINS[31337];
@@ -106,5 +106,31 @@ for (const address of dep.vaults) {
   for (const t of ["Deposit", "Borrowed", "Liquidated", "Repaid", "Withdraw"]) assert.ok(acts.events.some((e) => e.type === t), t);
   await setAll(100n, 70n);
   console.log("earn: repaid, tokens back, withdrew");
+}
+// ---- a bundle someone makes: twenty stocks, then the agent keeps it balanced
+{
+  const picks = dep.stocks.slice(20, 40), usdIn = parseUnits("500", 6);
+  const mix = picks.map((x) => ({ address: x.address, bps: 500 }));
+  const make = (symbol) => createBundle(pub, wallet, dep, { name: "Smoke Twenty", symbol, mix, usdIn, minShares: parseUnits("498", 18) });
+  await make("SMOKE");
+  let made = await readMadeList(pub, dep, user.address, 12);
+  const v = made.list.find((x) => x.symbol === "SMOKE");
+  assert.equal(v.maker.toLowerCase(), user.address.toLowerCase());
+  assert.equal(v.components.length, 20);
+  assert.ok(v.userValue > parseUnits("498", 18) && !v.needsRebalance);
+  assert.equal((await findMade(pub, dep, "SMOKE")).address, v.address);
+  assert.equal(await findMade(pub, dep, "SMAG7"), null, "a reserved symbol is not a bundle");
+  await assert.rejects(make("SMOKE"), /SymbolTaken/);
+  await assert.rejects(make("AAPL"), /SymbolTaken/);
+  const p = await pub.readContract({ address: dep.oracle, abi: ORACLE, functionName: "entries", args: [picks[0].address] });
+  await pub.waitForTransactionReceipt({ hash: await keeperWallet.writeContract({ address: dep.oracle, abi: ORACLE, functionName: "setPrices", args: [[picks[0].address], [(p[0] * 14n) / 10n]] }) });
+  assert.ok((await findMade(pub, dep, "SMOKE")).needsRebalance, "drifted");
+  const { runPass } = await import("../agent/core.js");
+  const { makeClients } = await import("../agent/clients.js");
+  const bot = makeClients(31337, "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
+  const out = await runPass({ pub: bot.pub, wallet: bot.wallet, dep, source: "sim" });
+  assert.ok(out.rebalanced.includes(v.address), "the agent rebalances made bundles too");
+  assert.ok((await readActivity(pub, dep)).events.some((e) => e.type === "Created" && e.args.symbol === "SMOKE"));
+  console.log("made bundle: 20 stocks, unique symbol, rebalanced by the agent");
 }
 console.log("smoke test passed");

@@ -10,6 +10,7 @@ export function questions() {
     ["What does it cost?", `${fee} to go in and ${fee} to come out as dollars, plus about ${spread} each way to trade the stocks. Leaving with stock tokens is free. No yearly fee.`],
     ["What keeps it balanced?", `Once a stock drifts ${trimPct(v.driftBps)} from its share, anyone can press Rebalance. Before that, the contract refuses.`],
     ["Can someone change the rules?", "No. An index has no owner and no settings."],
+    ["Can I make my own?", "Yes. Pick up to 20 stocks and set their shares in <a href='#/make'>Make</a>. You earn the fees when others use it. Nobody can change it afterwards."],
     ["What is Earn?", "A pool where people lend test dollars and bundle holders borrow them without selling. See <a href='#/earn'>Earn</a>."],
     ["Where do prices come from?", `An agent copies real prices from Yahoo Finance when someone opens this site, and once a day. After ${days} days without one, dollar trading pauses. You can still leave with stock tokens.`],
     ["Is this real money?", "No. It runs on a testnet. The prices are real; the dollars and stock tokens are not, and have no value."],

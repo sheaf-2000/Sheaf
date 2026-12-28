@@ -16,6 +16,7 @@ export const state = {
   hist: null,     // { dates, closes } a year of daily closes, or { error: true }
   proof: null,    // keeper, owner, treasury and limits read from the contracts
   launch: null,   // unix time the contracts were deployed
+  made: null,     // bundles people made: { total, count, list }
   earn: null,     // the lending pool and this user's place in it
   activity: null, // { events, older, loading }
   form: blankForm(),
@@ -28,7 +29,7 @@ export function route() {
   if (a === "s" && b) return { name: "stock", arg: decodeURIComponent(b).toUpperCase(), nav: "stocks" };
   if (a === "activity") return { name: "ledger", nav: "ledger" };
   if (a === "how") return { name: "docs", nav: "docs" };
-  if (["stocks", "earn", "portfolio", "ledger", "proof", "docs"].includes(a)) return { name: a, nav: a };
+  if (["stocks", "make", "earn", "portfolio", "ledger", "proof", "docs"].includes(a)) return { name: a, nav: a };
   return { name: "home", nav: "home" };
 }
 
@@ -39,8 +40,12 @@ export const usd = (n, d = 2) => "$" + n.toLocaleString("en-US", { minimumFracti
 export const pct = (bps, d = 1) => (bps / 100).toFixed(d) + "%";
 export const trimPct = (bps) => (bps / 100).toFixed(2).replace(/\.?0+$/, "") + "%";
 export const short = (a) => a.slice(0, 6) + "…" + a.slice(-4);
-export const title = (v) => v.name.replace(/^Sheaf /, "");
+export const title = (v) => (v.maker ? v.name : v.name.replace(/^Sheaf /, "")); // a made bundle shows exactly the name it was given
+/** Our own indexes, then every made bundle loaded so far. */
+export const everyVault = () => [...state.vaults, ...(state.made?.list ?? [])];
+export const bySymbol = (s) => everyVault().find((v) => v.symbol === s);
 const words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+words[20] = "twenty"; words[40] = "forty";
 export const count = (n) => words[n] ?? String(n);
 export const plural = (n, word) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
 
@@ -107,6 +112,9 @@ export function explain(e) {
   if (/FirstDepositTooSmall/.test(m)) return "The first deposit into an index must be more than $1.";
   if (/NoRebalanceNeeded/.test(m)) return "Someone rebalanced it just before you. It is back on target.";
   if (/RebalanceTooCostly/.test(m)) return "That rebalance would cost the index more than its limit, so the contract refused it.";
+  if (/SymbolTaken/.test(m)) return "Someone already uses that symbol. Pick another.";
+  if (/SeedTooSmall/.test(m)) return "Put in a little more. That is under the minimum to start a bundle.";
+  if (/BadName|BadSymbol|BadWeight|BadConfig|NotListed/.test(m)) return "The contract refused that mix. Check the name, symbol and shares.";
   if (/OverLimit/.test(m)) return "That goes past the borrowing limit, so the contract refused it. Prices may have just moved.";
   if (/LoanTooSmall/.test(m)) return "A loan has to be at least $10, or fully repaid.";
   if (/NotEnoughCash|ERC4626ExceededMax/.test(m)) return "Not enough of the pool is free right now. Try a smaller amount.";

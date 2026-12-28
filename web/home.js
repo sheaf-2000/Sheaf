@@ -5,6 +5,7 @@ import { backtest, stats, lineChart, spark, tail } from "./charts.js";
 import { questions, faqHtml } from "./docs.js";
 import { logo } from "./logos.js";
 import { earnTeaser } from "./earn.js";
+import { makeTeaser } from "./make.js";
 import { row, stock, name, vhref, shref, day, dayMove, past, picked, eventRows } from "./views.js";
 
 const E18 = 10n ** 18n;
@@ -16,7 +17,7 @@ const head = (h, p = "", right = "") => `<header class="sec-head"><div><h2>${h}<
 // ------------------------------------------------------------- the price strip
 export function strip() {
   const items = state.prices.map((s) => `<a href="${shref(s.ticker)}">${logo(s.ticker, "mini")}<b>${esc(s.ticker)}</b> ${money(s.price)} <span class="${tone(day(s.ticker))}">${signed(day(s.ticker))}</span></a>`).join("");
-  return `<div class="strip" aria-label="Live prices"><div id="strip">${items}<span aria-hidden="true" inert>${items}</span></div></div>`;
+  return `<div class="strip" aria-label="Live prices"><div id="strip" style="animation-duration:${state.prices.length * 5}s">${items}<span aria-hidden="true" inert>${items}</span></div></div>`;
 }
 
 // ----------------------------------------------------------- the market table
@@ -27,9 +28,9 @@ function monthBar(ticker) {
   const m = tail(c.values, "1m"), lo = Math.min(...m), hi = Math.max(...m), at = ((m.at(-1) - lo) / (hi - lo || 1)) * 100;
   return `<span class="month"><small>${usd(lo, 0)}</small><i><b style="left:${at.toFixed(1)}%"></b></i><small>${usd(hi, 0)}</small></span>`;
 }
-export function marketTable() {
+export function marketTable(most = Infinity) {
   return `<table class="market"><thead><tr><th>Stock</th><th class="num">Price</th><th class="num">Today</th><th class="num hide-s">Year</th><th class="hide-m">Month, low to high</th><th class="hide-m">In</th><th class="hide-s"></th></tr></thead><tbody>
-    ${state.prices.map((s) => {
+    ${state.prices.slice(0, most).map((s) => {
       const c = closes(s.ticker), d = change(c, 1), y = c ? c.values.at(-1) / c.values[0] - 1 : null;
       const inside = state.vaults.filter((v) => v.components.some((k) => k.ticker === s.ticker));
       return `<tr><td>${stock(s)}</td><td class="num">${money(s.price)}</td><td class="num ${tone(d)}">${signed(d)}</td><td class="num hide-s ${tone(y)}">${signed(y, 1)}</td>
@@ -152,8 +153,8 @@ const end = () => `<section class="sec finale"><h2>Hold them all in one.</h2><p>
     <i aria-hidden="true">${[62, 88, 74, 100, 80, 92, 66].map((h) => `<b style="height:${h}%"></b>`).join("")}</i></section>`;
 
 export function homeMore() {
-  return `<section class="sec">${head(`${cap(count(state.prices.length))} stocks, priced live`)}${facts()}<div class="card">${marketTable()}</div></section>
-    ${steps()}${machine()}${spreadOut()}${earnTeaser()}${builtIn()}${compare()}${live()}${code()}
+  return `<section class="sec">${head(`${cap(count(state.prices.length))} stocks, priced live`)}${facts()}<div class="card">${marketTable(11)}${state.prices.length > 11 ? `<a class="quiet all" href="#/stocks">See all ${state.prices.length}</a>` : ""}</div></section>
+    ${makeTeaser()}${steps()}${machine()}${spreadOut()}${earnTeaser()}${builtIn()}${compare()}${live()}${code()}
     <section class="sec">${head("Questions")}${faqHtml(questions())}</section>${end()}`;
 }
 /** Under an index: how far it has drifted, and what has happened to it. */

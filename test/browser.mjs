@@ -44,6 +44,7 @@ async function open(width, height, withWallet) {
 }
 const shot = (page, name, full = true) => page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full });
 const go = async (page, hash, sel) => { await page.evaluate((h) => (location.hash = h), hash); await page.waitForSelector(sel); };
+const openMaker = async (page) => { await go(page, "#/make", "#mk-tiles .tile"); };
 const okToast = (page) => page.waitForSelector(".toast.ok", { timeout: 20000 });
 // click through the DOM, so a background refresh that redraws the page cannot detach the target
 const click = (page, sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
@@ -62,7 +63,7 @@ await click(page, "[data-spec='0']");
 await new Promise((r) => setTimeout(r, 5000));
 await shot(page, "00-hero", false);
 await shot(page, "01-home");
-for (const [hash, sel, name] of [["#/stocks", "table .spark", "02-stocks"], ["#/s/NVDA", ".chart", "03-stock"], ["#/proof", ".addr", "04-proof"], ["#/docs", ".docs", "05-docs"], ["#/ledger", ".chips", "06-ledger-empty"]]) {
+for (const [hash, sel, name] of [["#/stocks", "table .spark", "02-stocks"], ["#/make", ".tile", "02b-make-empty"], ["#/s/NVDA", ".chart", "03-stock"], ["#/proof", ".addr", "04-proof"], ["#/docs", ".docs", "05-docs"], ["#/ledger", ".chips", "06-ledger-empty"]]) {
   await go(page, hash, sel);
   await shot(page, name);
 }
@@ -184,7 +185,62 @@ await okToast(page);
 await page.waitForFunction(() => /No loan against/.test(document.querySelector("#view").textContent));
 console.log("earn: lend, borrow, repay ok");
 
+// Make a bundle: start from a mix, change it, name it, create it, land on its page
+await settled();
+await openMaker(page);
+assert.equal((await page.$$("#mk-tiles .tile")).length, 40, "forty stocks to pick from");
+await click(page, "[data-mk='start:0']");
+await click(page, "[data-mk='pick:TSLA']");
+assert.equal((await page.$$(".mix li")).length, 6);
+await fill("#mk-w0", "30");
+assert.match(await text(page, "#mk-total"), /Adds up to 100%/);
+assert.equal(await page.$eval("#mk-w1", (el) => el.value), "14", "the rest is shared out");
+await fill("#mk-w1", "90");
+assert.match(await text(page, "#mk-out"), /They need to make 100%/);
+assert.ok(await page.$eval("#mk-go .btn", (b) => b.disabled));
+await fill("#mk-w1", "10");
+await page.type("#mk-q", "coca");
+assert.equal((await page.$$("#mk-tiles .tile")).length, 1);
+await click(page, "[data-mk='pick:KO']");
+await page.type("#mk-name", "Chip Kings & Co");
+assert.equal(await page.$eval("#mk-sym", (el) => el.value), "CHIPKING");
+await fill("#mk-sym", "aapl");
+assert.match(await text(page, "#mk-out"), /taken/);
+await fill("#mk-sym", "chips");
+await fill("#mk-usd", "250");
+assert.match(await text(page, "#mk-out"), /You get about\s*249.5 CHIPS/);
+await new Promise((r) => setTimeout(r, 3500));
+await shot(page, "12d-make");
+await click(page, "[data-mkform] #mk-go .btn");
+await okToast(page);
+await page.waitForFunction(() => location.hash === "#/i/CHIPS" && /Made by you/.test(document.querySelector("#view").textContent), { timeout: 20000 });
+await shot(page, "12e-made");
+await page.waitForFunction(() => /New bundle|Deposit/.test(document.querySelector(".kind")?.textContent ?? ""));
+await settled();
+await page.type("#amt", "50");
+await click(page, "#go");
+await okToast(page);
+// a full bundle of twenty
+await settled();
+await openMaker(page);
+await page.evaluate(() => { for (let i = 0; i < 20; i++) document.querySelectorAll("#mk-tiles .tile")[i * 2].click(); });
+assert.equal((await page.$$(".mix li")).length, 20);
+await click(page, "#mk-tiles .tile[aria-pressed=false]");
+assert.equal((await page.$$(".mix li")).length, 20, "never more than twenty");
+await page.type("#mk-name", "Big Twenty");
+await new Promise((r) => setTimeout(r, 3500));
+await shot(page, "12f-make-20");
+await click(page, "[data-mkform] #mk-go .btn");
+await page.waitForFunction(() => location.hash === "#/i/BIGTWENT", { timeout: 30000 });
+await page.waitForFunction(() => document.querySelectorAll(".pane-holdings tbody tr").length === 20);
+await new Promise((r) => setTimeout(r, 3000));
+await shot(page, "12g-made-20");
+await go(page, "#/", ".made .pick");
+await shot(page, "12h-home-made");
+console.log("make: six stocks, twenty stocks, deposits ok");
+
 await go(page, "#/portfolio", ".purse");
+assert.match(await text(page, "#view"), /Chip Kings & Co/);
 assert.match(await text(page, "#view"), /Stock tokens/);
 await shot(page, "13-portfolio");
 await go(page, "#/ledger", ".chips");
@@ -207,6 +263,14 @@ await page.waitForSelector(".chart");
 await shot(page, "17-performance-phone", false);
 await go(page, "#/s/COIN", ".chart");
 await shot(page, "18-stock-phone");
+await go(page, "#/make", "#mk-tiles .tile");
+await click(page, "[data-mk='start:3']");
+await new Promise((r) => setTimeout(r, 3000));
+await shot(page, "19-make-phone");
+await go(page, "#/i/BIGTWENT", "#trade");
+await new Promise((r) => setTimeout(r, 3000));
+await shot(page, "20-made-phone");
+await go(page, "#/make", "#mk-tiles .tile");
 const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 assert.ok(wide <= 0, `page is ${wide}px wider than the phone screen`);
 await page.close();

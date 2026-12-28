@@ -5,6 +5,7 @@ One token that holds a whole basket of tokenized stocks at fixed weights.
 - **Deposit** test dollars: the vault buys every stock at its target weight and mints index tokens.
 - **Withdraw** to test dollars, or take the underlying stock tokens directly (works even if prices or trading are down).
 - **Rebalance**: anyone can trigger it, but only once a stock has drifted past the limit. No admin can change an index after it is created.
+- **Make your own**: pick 2 to 20 of 40 stocks, set the shares, name it, and get a token anyone can buy. Its maker earns the fees. Nobody can change it afterwards.
 - **Earn**: lend test dollars for interest, or borrow them against a bundle without selling it.
 
 **Live site:** https://sheaf-index-mocha.vercel.app
@@ -21,12 +22,13 @@ On testnet the dollars (tUSD) and stocks (tAAPL…) are valueless test tokens, t
 |---|---|
 | `src/IndexVault.sol` | the index vault (the part that would go to mainnet) |
 | `src/EarnVault.sol` | the lending pool behind Earn |
+| `src/BundleFactory.sol` | lets anyone make their own index vault from the listed stocks |
 | `src/PushOracle.sol` | keeper-pushed price oracle with a staleness check |
 | `src/testnet/` | test dollar with faucet, test stock token, test exchange |
 | `script/Deploy.s.sol` | deploys everything and writes `web/deployments.<chainId>.json` |
 | `agent/` | pushes real stock prices, rebalances drifted indexes and sells down unsafe loans |
-| `web/` | the web app: Indexes, Stocks, Earn, Portfolio with faucet, Ledger, Proof, Docs |
-| `test/*.t.sol` | 31 contract tests, including fuzz and random-sequence tests |
+| `web/` | the web app: Indexes, Make, Stocks, Earn, Portfolio with faucet, Ledger, Proof, Docs |
+| `test/*.t.sol` | 41 contract tests, including fuzz and random-sequence tests |
 | `test/activity.mjs` | checks how the site reads its history |
 | `test/smoke.mjs` | end-to-end check on a local chain using the web app's own code |
 | `test/browser.mjs` | drives the real page in headless Chrome with a stand-in wallet |
@@ -41,6 +43,7 @@ Deployed 28 Dec 2026. Addresses are in `web/deployments.763373.json`.
 | Mag 7 Index (sMAG7) | `0x22E25355fBbFFBB02d7798219E0037a4c8deCA92` |
 | Crypto Equities Index (sCRYPTO) | `0xacD566b2d0Bf672eF90C0E0A77B2B7Ce8Da4fda3` |
 | Earn | `0xcb678a86633fa07755243Dc5958f577055E15153` |
+| Bundle maker | `0x90e66f09263FbDFFBB8195C25C81aF8a16b4dD0F` |
 | Test dollar (tUSD) | `0xEF2DFDC05c7DD416d77c5682a659E481643b0222` |
 | Price oracle | `0x7844D59dba1bd0d7128B0D5af44fd3aC0d65db9a` |
 | Test exchange | `0xEA9C2fDc74E5f334DD38DeA423E64D8b7594677d` |
@@ -101,7 +104,7 @@ This is a testnet build. Going live with real assets needs, at minimum:
 
 ## Status
 
-Live on Ink Sepolia: both indexes and Earn are deployed, and the hosted agent is pushing real prices. Contract tests pass, and the web page (faucet, deposit, both kinds of withdrawal, lend, borrow, repay) was run end to end in headless Chrome against a local chain with a stand-in wallet. The page has not been tried with a real wallet app yet.
+Live on Ink Sepolia: both indexes, Earn and the bundle maker are deployed, and the hosted agent is pushing real prices. Contract tests pass, and the web page (faucet, deposit, both kinds of withdrawal, lend, borrow, repay) was run end to end in headless Chrome against a local chain with a stand-in wallet. The page has not been tried with a real wallet app yet.
 
 ## The interface
 
@@ -112,6 +115,7 @@ The site is plain ES modules in `web/`, with no framework. `npm run build` makes
 - `views.js` every page
 - `home.js` the long home page: price strip, market table, steps, calculator, comparison
 - `earn.js` the Earn page: lend, borrow, repay, and the open loans
+- `make.js` the Make page: stock picker, shares, preview, and bundles people made
 - `logos.js` company logos from Ticker Logos; the footer credit link is a condition of using them
 - `cord.js` the hanging bulb that switches light and dark
 - `docs.js` the written guide and questions
@@ -120,6 +124,13 @@ The site is plain ES modules in `web/`, with no framework. `npm run build` makes
 - `api/history.js` a year of real daily closes for the charts (Yahoo Finance, Stooq as fallback)
 
 `bash test/run-local.sh` runs the contracts, the agent and a headless-browser pass over every page and at phone width.
+
+## Make your own
+
+`src/BundleFactory.sol` creates a normal `IndexVault` for whoever calls it. It only accepts the listed stocks,
+2 to 20 of them, at least 1% each, with a first deposit of $10 or more. Symbols are unique, and real tickers are
+kept back so a bundle cannot pose as a stock. The 0.10% entry and exit fees go to the maker. Neither the factory
+nor the bundles have an owner. The agent rebalances made bundles too, up to six per pass among the newest 100.
 
 ## Earn
 
