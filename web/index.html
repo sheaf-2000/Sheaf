@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sheaf: stock indexes in one token, on Ink</title>
+<meta name="description" content="One token that holds a whole bundle of tokenized stocks at fixed weights. Live prices, open contracts, testnet on Ink Sepolia.">
+<meta name="theme-color" content="#0B0A12">
+<link rel="icon" href="./logo.svg" type="image/svg+xml">
+<link rel="preload" href="./fonts/geologica-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="./stage.js">
+<script>try{var t=localStorage.getItem("sheaf-theme")}catch(e){}document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")</script>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFBE4A" stop-opacity=".22"/><stop offset="1" stop-color="#FFBE4A" stop-opacity="0"/></linearGradient>
+  <radialGradient id="halo"><stop offset=".2" stop-color="#FFB931" stop-opacity=".6"/><stop offset="1" stop-color="#FFB931" stop-opacity="0"/></radialGradient>
+  <symbol id="mark" viewBox="94 94 612 612"><path d="M271 129l-4 4 0 5 17 52 11 40 7 33 5 33 2 2 2 2 35 16 2 0 3-1 3-2 2-4 3-26 1-30 1-33-1-39-2-69-1-3-2-3-5-2-19 4-14 4-18 5zM117 476l-4 3-1 6 7 19 7 17 9 20 11 19 4 3 5 0 3-2 51-43 52-46 23-23 18-20 3-3 0-5-2-3-3-2-34-15-2-1-3 0-28 19-29 16-38 19zM387 100l-4 1-2 2-2 3 0 2 2 76 1 56-2 45-5 40 1 3 3 3 26 11 4 1 4-1 3-4 93-208 1-4-2-5-4-2-23-8-22-5-18-3-18-2-19-1zM169 579l-2 3 0 2 0 3 1 3 17 19 19 18 23 18 21 14 14 7 4 1 3-2 3-3 93-209 0-4-1-3-3-3-26-12-4 0-3 1-27 30-32 31-43 39zM539 134l-3-1-3 1-3 2-2 2-93 209 0 3 0 3 3 4 27 12 4 0 4-2 24-26 30-30 45-40 59-50 2-4 0-4-1-4-17-18-16-15-14-12-15-11-15-10zM395 458l-4-1-3 1-2 1-2 3-93 208-1 3 1 3 1 3 3 2 17 6 18 5 18 3 18 3 23 2 24 0 5-2 2-3 1-4-2-77-1-58 2-43 5-38-2-3-2-3zM497 372l-2 3 0 3 1 3 2 2 36 16 3 1 2 0 28-19 29-16 36-18 53-24 2-3 1-5-8-22-12-27-14-26-3-2-2-1-2 0-4 1-29 24-40 34-31 29-26 25zM455 485l-3-1-4 1-3 2-1 3-3 29-1 32 0 59 2 78 0 2 2 3 3 2 3 1 12-2 17-5 28-9 23-10 2-2 2-4-1-3-18-55-10-36-7-33-5-33-2-2-1-2z" fill="var(--ink)"/><path d="M525 419l-226-101-4 0-5 1-4 3-3 3-17 38-1 5 2 6 3 4 4 3 227 101 5 0 4-1 4-2 3-3 2-3 15-34 1-6-2-7-3-4z" fill="var(--gold)"/></symbol>
+</svg>
+
+<a class="skip" href="#/" id="skip">Skip to content</a>
+<header class="mast">
+  <div class="mast-in">
+    <a class="brand" href="#/" aria-label="Sheaf, home"><svg width="34" height="34" aria-hidden="true"><use href="#mark"/></svg><span>Sheaf</span></a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#/" data-r="home">Indexes</a>
+      <a href="#/stocks" data-r="stocks">Stocks</a>
+      <a href="#/earn" data-r="earn">Earn</a>
+      <a href="#/portfolio" data-r="portfolio">Portfolio</a>
+      <a href="#/ledger" data-r="ledger">Ledger</a>
+      <a href="#/docs" data-r="docs">Docs</a>
+    </nav>
+    <div class="mast-right">
+      <span class="net" id="net" title="Test network. Nothing here has value."></span>
+      <button class="btn small" id="connect">Connect wallet</button>
+    </div>
+  </div>
+  <button class="cord" id="cord" role="switch" aria-label="Light mode" title="Light and dark">
+    <svg width="80" height="150" viewBox="0 0 80 150" aria-hidden="true"><path/><g><circle class="halo" cy="23" r="46" fill="url(#halo)"/><path class="glass" d="M-5.500 7C-5.500 13-14 15.500-14 25a14 14 0 0 0 28 0C14 15.500 5.500 13 5.500 7z"/><path class="wire" d="M-3 8v9l-3 7 4-3 2 4 2-4 4 3-3-7V8"/><rect class="cap" x="-6.500" y="-2" width="13" height="10" rx="2.500"/></g></svg>
+  </button>
+</header>
+
+<main class="wrap" id="view" tabindex="-1"><p class="blank">Reading the indexes from the chain…</p></main>
+
+<footer class="foot wrap">
+  <div><a class="brand" href="#/"><svg width="34" height="34" aria-hidden="true"><use href="#mark"/></svg><span>Sheaf</span></a><p>Stock indexes in one token, on Ink. Testnet, so nothing here has real value.</p><p><a href="https://www.allinvestview.com/tools/ticker-logos/">Logos by AllInvestView</a>. They belong to their companies, which have no link to Sheaf.</p></div>
+  <nav aria-label="Use it"><b>Use it</b><a href="#/">Indexes</a><a href="#/stocks">Stocks</a><a href="#/earn">Earn</a><a href="#/portfolio">Portfolio</a></nav>
+  <nav aria-label="Check it"><b>Check it</b><a href="#/proof">Proof</a><a href="#/ledger">Ledger</a><a href="#/docs">How it works</a></nav>
+  <nav aria-label="Build"><b>Build</b><a href="/api/history">Price API</a><a href="https://explorer-sepolia.inkonchain.com" target="_blank" rel="noopener">Ink explorer</a><a href="https://inkonchain.com/faucet" target="_blank" rel="noopener">Ink faucet</a></nav>
+</footer>
+
+<nav class="tabs" aria-label="Sections">
+  <a href="#/" data-r="home"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M10 10v9"/></svg>Indexes</a>
+  <a href="#/stocks" data-r="stocks"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 6-8 3 3M3 21h18"/></svg>Stocks</a>
+  <a href="#/earn" data-r="earn"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M7.5 10a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM16.500 19a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z"/></svg>Earn</a>
+  <a href="#/portfolio" data-r="portfolio"><svg viewBox="0 0 24 24"><path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/></svg>Portfolio</a>
+</nav>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

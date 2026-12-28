@@ -1,0 +1,110 @@
+// End-to-end check against a local chain, using the same code the web page runs (web/lib.js).
+//   anvil  +  forge script Deploy --rpc-url local  +  agent --once   then:  node test/smoke.mjs
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createPublicClient, createWalletClient, http, privateKeyToAccount, parseUnits } from "../web/vendor.js";
+import { CHAINS, readStatic, readVault, readWallet, readActivity, getTestUsd, deposit, redeem, redeemInKind, rebalance, ORACLE, readEarn, lend, unlend, borrow, repay } from "../web/lib.js";
+
+const dep = JSON.parse(readFileSync(new URL("../web/deployments.31337.json", import.meta.url), "utf8"));
+const chain = CHAINS[31337];
+const pub = createPublicClient({ chain, transport: http() });
+// anvil's well-known test accounts: #0 deployed and is the keeper, #1 plays the user
+const user = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
+const keeper = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
+const wallet = createWalletClient({ account: user, chain, transport: http() });
+const keeperWallet = createWalletClient({ account: keeper, chain, transport: http() });
+
+const { spreadBps } = await readStatic(pub, dep);
+await getTestUsd(pub, wallet, dep);
+let purse = await readWallet(pub, dep, user.address);
+assert.equal(purse.usd, parseUnits("10000", 6));
+console.log("faucet ok: 10,000 tUSD");
+
+for (const address of dep.vaults) {
+  let v = await readVault(pub, dep, address, user.address);
+  await deposit(pub, wallet, dep, v, parseUnits("4000", 6), spreadBps);
+  v = await readVault(pub, dep, address, user.address);
+  assert.ok(v.userValue > parseUnits("3980", 18) && v.userValue < parseUnits("4000", 18), "deposit value");
+  for (const c of v.components) assert.ok(Math.abs(c.currentBps - c.targetBps) <= 2, "bought at target weights");
+  console.log(`${v.symbol}: deposited 4,000 -> holds $${(Number(v.userValue) / 1e18).toFixed(2)}, weights on target`);
+
+  // push the first component up 20% so the index drifts, then rebalance as a stranger
+  const tokens = dep.stocks.map((s) => s.address);
+  const prices = await Promise.all(tokens.map((t) => pub.readContract({ address: dep.oracle, abi: ORACLE, functionName: "entries", args: [t] })));
+  const next = prices.map((p, i) => (tokens[i].toLowerCase() === v.components[0].token.toLowerCase() ? (p[0] * 12n) / 10n : p[0]));
+  const h = await keeperWallet.writeContract({ address: dep.oracle, abi: ORACLE, functionName: "setPrices", args: [tokens, next] });
+  await pub.waitForTransactionReceipt({ hash: h });
+  v = await readVault(pub, dep, address, user.address);
+  assert.equal(v.needsRebalance, true);
+  await rebalance(pub, wallet, v);
+  v = await readVault(pub, dep, address, user.address);
+  assert.equal(v.needsRebalance, false);
+  console.log(`${v.symbol}: drifted, rebalanced, back on target`);
+
+  const before = (await readWallet(pub, dep, user.address)).usd;
+  await redeem(pub, wallet, v, v.userShares / 2n, spreadBps);
+  const got = (await readWallet(pub, dep, user.address)).usd - before;
+  assert.ok(got > parseUnits("1900", 6), "redeem pays out");
+  console.log(`${v.symbol}: withdrew half -> ${(Number(got) / 1e6).toFixed(2)} tUSD`);
+}
+{
+  let v = await readVault(pub, dep, dep.vaults[0], user.address);
+  await redeemInKind(pub, wallet, v, v.userShares);
+  const w = await readWallet(pub, dep, user.address);
+  assert.equal(w.stocks.length, v.components.length, "received every stock token");
+  console.log(`${v.symbol}: withdrew the rest as ${w.stocks.length} stock tokens`);
+  const act = await readActivity(pub, dep);
+  assert.ok(act.events.length >= 7, "activity lists the events");
+  console.log(`activity: ${act.events.length} events, newest is ${act.events[0].type}`);
+}
+
+// ---- Earn: lend, borrow, a price crash the agent has to clean up, repay, leave
+{
+  const load = async () => {
+    const vaults = await Promise.all(dep.vaults.map((a) => readVault(pub, dep, a, user.address)));
+    return { vaults, earn: await readEarn(pub, dep, vaults, user.address), purse: await readWallet(pub, dep, user.address) };
+  };
+  const setAll = async (num, den) => {
+    const tokens = dep.stocks.map((x) => x.address);
+    const now = await Promise.all(tokens.map((t) => pub.readContract({ address: dep.oracle, abi: ORACLE, functionName: "entries", args: [t] })));
+    await pub.waitForTransactionReceipt({ hash: await keeperWallet.writeContract({ address: dep.oracle, abi: ORACLE, functionName: "setPrices", args: [tokens, now.map((x) => (x[0] * num) / den)] }) });
+  };
+  await deposit(pub, wallet, dep, (await load()).vaults[0], parseUnits("2000", 6), spreadBps);
+  await lend(pub, wallet, dep, parseUnits("1000", 6));
+  let s = await load();
+  assert.ok(s.earn.lent >= parseUnits("999.99", 6), "lent");
+  await borrow(pub, wallet, dep, s.vaults[0], s.vaults[0].userShares, parseUnits("950", 6));
+  s = await load();
+  assert.equal(s.vaults[0].userShares, 0n);
+  assert.ok(s.earn.loans[0].debt >= parseUnits("950", 6) && s.earn.open.length === 1, "loan is open");
+  assert.ok(s.earn.lendBps > 0, "lenders earn once something is lent");
+  await assert.rejects(borrow(pub, wallet, dep, s.vaults[0], 0n, parseUnits("500", 6)), /OverLimit/);
+  console.log(`earn: lent 1,000, borrowed 950 against ${s.vaults[0].symbol}; lenders earn ${(s.earn.lendBps / 100).toFixed(2)}%`);
+
+  const { runPass } = await import("../agent/core.js");
+  const { makeClients } = await import("../agent/clients.js");
+  const bot = makeClients(31337, "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
+  await setAll(70n, 100n);
+  const out = await runPass({ pub: bot.pub, wallet: bot.wallet, dep, source: "sim" });
+  assert.equal(out.liquidated.length, 1, "the agent sells down the unsafe loan");
+  const was = s.earn;
+  s = await load();
+  assert.ok(s.earn.loans[0].debt < parseUnits("500", 6) && s.earn.loans[0].locked > 0n, "half repaid, the rest kept");
+  assert.ok(s.earn.assets >= was.assets - 5n, "lenders lost nothing");
+  assert.equal((await runPass({ pub: bot.pub, wallet: bot.wallet, dep, source: "sim" })).liquidated.length, 0, "safe loans are left alone");
+  console.log(`earn: prices fell 30%, the agent repaid lenders; loan is now ${(Number(s.earn.loans[0].debt) / 1e6).toFixed(2)}`);
+
+  await repay(pub, wallet, dep, s.vaults[0], 0n, true, s.earn.loans[0].debt);
+  s = await load();
+  assert.equal(s.earn.loans[0].debt, 0n);
+  assert.equal(s.earn.loans[0].locked, 0n);
+  assert.ok(s.vaults[0].userShares > 0n, "tokens are back");
+  await unlend(pub, wallet, dep, 0n, s.earn.shares);
+  s = await load();
+  assert.equal(s.earn.shares, 0n);
+  const acts = await readActivity(pub, dep);
+  for (const t of ["Deposit", "Borrowed", "Liquidated", "Repaid", "Withdraw"]) assert.ok(acts.events.some((e) => e.type === t), t);
+  await setAll(100n, 70n);
+  console.log("earn: repaid, tokens back, withdrew");
+}
+console.log("smoke test passed");

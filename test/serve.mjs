@@ -1,0 +1,38 @@
+// Local stand-in for the hosted site: serves web/ and answers /api/history with made-up prices,
+// so the charts can be checked without reaching a real price source.
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize } from "node:path";
+
+const ROOT = new URL("../web/", import.meta.url).pathname;
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".woff2": "font/woff2" };
+const TICKERS = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "COIN", "HOOD", "MSTR", "CRCL"];
+
+function history() {
+  let seed = 42;
+  const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const dates = [];
+  for (let t = Date.now() - 365 * 86400e3; t <= Date.now(); t += 86400e3) {
+    const d = new Date(t);
+    if (d.getUTCDay() % 6) dates.push(d.toISOString().slice(0, 10));
+  }
+  const closes = {};
+  TICKERS.forEach((t, k) => {
+    let p = 60 + k * 45;
+    closes[t] = dates.map((_, i) => (t === "CRCL" && i < 20 ? null : Math.round((p *= 1 + (rand() - 0.47) * 0.045) * 100) / 100));
+  });
+  return { dates, closes, source: "made up for local testing", asOf: Math.floor(Date.now() / 1000) };
+}
+
+createServer(async (req, res) => {
+  const path = new URL(req.url, "http://x").pathname;
+  if (path === "/api/history") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(history()));
+  if (path.startsWith("/api/")) return res.writeHead(404).end();
+  try {
+    const file = join(ROOT, normalize(path === "/" ? "/index.html" : path));
+    if (!file.startsWith(ROOT)) throw new Error("outside");
+    res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store" }).end(await readFile(file));
+  } catch {
+    res.writeHead(404).end("not found");
+  }
+}).listen(5173, "127.0.0.1");

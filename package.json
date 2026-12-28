@@ -1,0 +1,27 @@
+{
+  "name": "sheaf",
+  "version": "1.0.0",
+  "description": "Index vaults for tokenized stocks on Ink (testnet)",
+  "scripts": {
+    "test": "forge test",
+    "agent": "node agent/agent.js",
+    "web": "python3 -m http.server 5173 --directory web",
+    "build": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/geologica": "^6.0.1",
+    "esbuild": "^0.28.2",
+    "puppeteer-core": "^26.3.0",
+    "solc": "^0.8.26",
+    "three": "^0.188.0"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.6.1",
+    "viem": "^2.58.15"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  }
+}

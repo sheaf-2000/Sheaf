@@ -1,0 +1,216 @@
+// Drives the real page in headless Chrome against a local chain, with a stand-in wallet that
+// forwards to anvil's unlocked test account. Saves screenshots to /tmp/sheaf-shots.
+//   run it with: bash test/run-local.sh   (starts a fresh chain, deploys, runs every check)
+import puppeteer from "puppeteer-core";
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+
+const OUT = "/tmp/sheaf-shots";
+mkdirSync(OUT, { recursive: true });
+const URL = "http://127.0.0.1:5173/?chain=31337&quality=full";
+const ACCOUNT = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"; // anvil test account #2
+
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome", headless: "new", args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const errors = [];
+
+async function open(width, height, withWallet) {
+  const page = await browser.newPage();
+  await page.setViewport({ width, height, deviceScaleFactor: 1 });
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await page.setRequestInterception(true); // company logos come from another site: stand in for it
+  page.on("request", (r) => (r.url().startsWith("https://cdn.tickerlogos.com/")
+    ? r.respond({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="#4a7"/></svg>' }) : r.continue()));
+  if (withWallet) {
+    await page.evaluateOnNewDocument((account) => {
+      let id = 1;
+      window.ethereum = {
+        on() {},
+        async request({ method, params }) {
+          if (method === "eth_requestAccounts" || method === "eth_accounts") return [account];
+          if (method === "eth_chainId") return "0x7a69";
+          if (method === "wallet_switchEthereumChain" || method === "wallet_addEthereumChain") return null;
+          const res = await fetch("http://127.0.0.1:8545", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: id++, method, params }) });
+          const json = await res.json();
+          if (json.error) throw Object.assign(new Error(json.error.message), json.error);
+          return json.result;
+        },
+      };
+    }, ACCOUNT);
+  }
+  await page.goto(URL, { waitUntil: "load" });
+  await page.waitForSelector(".hero .stage canvas");
+  return page;
+}
+const shot = (page, name, full = true) => page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full });
+const go = async (page, hash, sel) => { await page.evaluate((h) => (location.hash = h), hash); await page.waitForSelector(sel); };
+const okToast = (page) => page.waitForSelector(".toast.ok", { timeout: 20000 });
+// click through the DOM, so a background refresh that redraws the page cannot detach the target
+const click = (page, sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
+const text = (page, sel) => page.$eval(sel, (el) => el.textContent.trim());
+
+// ---- visitor without a wallet: every page, both themes
+let page = await open(1280, 900, false);
+await page.waitForSelector(".pick .spark");
+assert.match(await text(page, "#spec-out"), /[\d,.]+ sMAG7/);
+await page.$eval("#spec-amt", (el) => (el.value = ""));
+await page.type("#spec-amt", "250.50");
+assert.match(await text(page, "#spec-out"), /[\d,.]+ sMAG7/);
+await click(page, "[data-spec='1']");
+assert.match(await text(page, "#spec-out"), /sCRYPTO/);
+await click(page, "[data-spec='0']");
+await new Promise((r) => setTimeout(r, 5000));
+await shot(page, "00-hero", false);
+await shot(page, "01-home");
+for (const [hash, sel, name] of [["#/stocks", "table .spark", "02-stocks"], ["#/s/NVDA", ".chart", "03-stock"], ["#/proof", ".addr", "04-proof"], ["#/docs", ".docs", "05-docs"], ["#/ledger", ".chips", "06-ledger-empty"]]) {
+  await go(page, hash, sel);
+  await shot(page, name);
+}
+await go(page, "#/i/sMAG7", "#trade");
+await click(page, "[data-pane=performance]");
+await page.waitForSelector(".chart");
+await click(page, "[data-range='3m']");
+await page.$eval(".plot", (el) => el.scrollIntoView({ block: "center" }));
+for (let k = 0; k < 20 && !(await page.$(".tip:not([hidden])")); k++) { // a refresh can redraw the chart, so nudge
+  const box = await (await page.$(".plot")).boundingBox();
+  await page.mouse.move(box.x + box.width * 0.4 + k, box.y + box.height / 2);
+  await new Promise((r) => setTimeout(r, 150));
+}
+assert.ok(await page.$(".tip:not([hidden])"), "chart readout shows on hover");
+await shot(page, "07-index-performance");
+await click(page, "[data-pane=details]");
+await page.waitForSelector(".terms");
+await shot(page, "07-index-details");
+
+// ---- the light cord: a click flips it, a short pull does not, a full pull flips it back
+const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+const settle = () => new Promise((r) => setTimeout(r, 3500));
+await page.evaluate(() => scrollTo(0, 0));
+const before = await theme();
+await click(page, "#cord");
+await new Promise((r) => setTimeout(r, 450));
+await shot(page, "08-flip-midway", false);
+await settle();
+const after = await theme();
+assert.notEqual(after, before, "click flips the theme");
+const pull = async (dy) => {
+  const b = await (await page.$("#cord g")).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+  await page.mouse.move(x, y); await page.mouse.down();
+  await page.mouse.move(x + 4, y + dy / 2, { steps: 4 }); await page.mouse.move(x + 6, y + dy, { steps: 4 });
+  await page.mouse.up(); await settle();
+};
+await pull(14);
+assert.equal(await theme(), after, "a short pull does nothing");
+await pull(48);
+assert.equal(await theme(), before, "a full pull flips it back");
+console.log("light cord: ok");
+await go(page, "#/", "[data-loose]");
+await click(page, "[data-loose]");
+await new Promise((r) => setTimeout(r, 4000));
+await shot(page, "09-home-untied", false);
+await page.close();
+
+// ---- with a wallet: faucet, deposit, both withdrawals
+page = await open(1280, 900, true);
+await page.waitForFunction(() => document.querySelector("#connect").textContent.includes("…"));
+await go(page, "#/portfolio", ".purse");
+await click(page, "[data-do=drip]");
+await okToast(page);
+assert.match(await text(page, ".purse"), /10,000/);
+console.log("faucet: ok");
+
+await go(page, "#/", "#spec-amt");
+await page.$eval("#spec-amt", (el) => (el.value = ""));
+await page.type("#spec-amt", "2500");
+await click(page, "[data-carry]");
+await page.waitForSelector("#trade");
+assert.equal(await page.$eval("#amt", (el) => el.value), "2500");
+assert.match(await text(page, "#quote"), /You get about\s*[\d,.]+ sMAG7/);
+await shot(page, "10-index-deposit-quote");
+await click(page, "#go");
+await okToast(page);
+console.log("deposit: ok ->", await text(page, ".main .pair div:last-child dd"));
+await shot(page, "11-index-after-deposit");
+
+await click(page, "[data-tab=withdraw]");
+await click(page, "[data-do=max]");
+const all = await page.$eval("#amt", (el) => el.value);
+await page.$eval("#amt", (el) => (el.value = ""));
+await page.type("#amt", String(Number(all) / 2));
+await click(page, "#go");
+await okToast(page);
+console.log("withdraw to dollars: ok");
+
+await click(page, "[data-tab=withdraw]");
+await click(page, "input[value=kind]");
+await page.$eval("#amt", (el) => (el.value = ""));
+await page.type("#amt", "100");
+assert.match(await text(page, "#quote"), /tAAPL/);
+await new Promise((r) => setTimeout(r, 4000));
+await shot(page, "12-withdraw-in-kind-quote");
+await click(page, "#go");
+await okToast(page);
+console.log("withdraw as stock tokens: ok");
+
+// Earn: lend, borrow with the slider, repay everything
+const fill = async (sel, v) => { await page.$eval(sel, (el) => (el.value = "")); await page.type(sel, v); };
+const settled = () => page.waitForFunction(() => !document.querySelector(".toast.ok") || document.querySelector("#toast").hidden, { timeout: 20000 });
+await go(page, "#/earn", "#lend-amt");
+await fill("#lend-amt", "1500");
+assert.match(await text(page, "#lend-out"), /After a year/);
+await click(page, "[data-eform=lend] .btn.wide");
+await okToast(page);
+await page.waitForFunction(() => /1,(500|499)/.test(document.querySelector("#view").textContent));
+await settled();
+await click(page, "[data-spec='0']");
+await click(page, "[data-earn=lock-max]");
+await click(page, "[data-spec='1']");
+assert.equal(await page.$eval("#lock-amt", (el) => el.value), "", "switching bundle clears the amount");
+await click(page, "[data-spec='0']");
+await click(page, "[data-earn=lock-max]");
+await page.$eval("#loan-pct", (el) => { el.value = 40; el.dispatchEvent(new Event("input", { bubbles: true })); });
+assert.match(await text(page, "#loan-out"), /Safe unless it falls\s*3[89]%/);
+await shot(page, "12b-earn-ready");
+await click(page, "[data-eform=loan] .btn.wide");
+await okToast(page);
+await page.waitForFunction(() => /You/.test(document.querySelector("#view table")?.textContent ?? ""));
+await shot(page, "12c-earn-loan");
+await settled();
+await click(page, "[data-earn='loan:back']");
+await click(page, "[data-earn=repay-max]");
+assert.match(await text(page, "#loan-out"), /You get back\s*[\d,.]+ sMAG7/);
+await click(page, "[data-eform=loan] .btn.wide");
+await okToast(page);
+await page.waitForFunction(() => /No loan against/.test(document.querySelector("#view").textContent));
+console.log("earn: lend, borrow, repay ok");
+
+await go(page, "#/portfolio", ".purse");
+assert.match(await text(page, "#view"), /Stock tokens/);
+await shot(page, "13-portfolio");
+await go(page, "#/ledger", ".chips");
+await page.waitForFunction(() => document.querySelectorAll(".kind").length >= 3, { timeout: 20000 });
+await click(page, "[data-filter=Redeemed]");
+assert.equal(await page.$$eval(".kind", (els) => els.every((e) => e.textContent === "Withdrawal")), true);
+await click(page, "[data-filter=all]");
+await shot(page, "14-ledger");
+await page.close();
+
+// ---- phone
+page = await open(390, 844, true);
+await page.waitForFunction(() => document.querySelector("#connect").textContent.includes("…"));
+await page.waitForSelector(".pick .spark");
+await shot(page, "15-home-phone");
+await go(page, "#/i/sCRYPTO", "#trade");
+await shot(page, "16-index-phone");
+await click(page, "[data-pane=performance]");
+await page.waitForSelector(".chart");
+await shot(page, "17-performance-phone", false);
+await go(page, "#/s/COIN", ".chart");
+await shot(page, "18-stock-phone");
+const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+assert.ok(wide <= 0, `page is ${wide}px wider than the phone screen`);
+await page.close();
+
+await browser.close();
+assert.deepEqual(errors, [], "no console errors");
+console.log("browser test passed; screenshots in", OUT);

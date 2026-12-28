@@ -1,0 +1,35 @@
+// The guide, kept short.
+import { state, trimPct } from "./core.js";
+
+export const faqHtml = (qa) => `<section class="card docs">${qa.map(([q, a], i) => `<details id="q-${i}"><summary>${q}</summary><p>${a}</p></details>`).join("")}</section>`;
+export function questions() {
+  const v = state.vaults[0], f = state.fixed;
+  const fee = trimPct(v.feeBps), spread = trimPct(f.spreadBps), days = Math.round(f.maxAge / 86400);
+  return [
+    ["What do I own?", "A share of every stock token in the bundle. Hold 1% of the index, own 1% of each."],
+    ["What does it cost?", `${fee} to go in and ${fee} to come out as dollars, plus about ${spread} each way to trade the stocks. Leaving with stock tokens is free. No yearly fee.`],
+    ["What keeps it balanced?", `Once a stock drifts ${trimPct(v.driftBps)} from its share, anyone can press Rebalance. Before that, the contract refuses.`],
+    ["Can someone change the rules?", "No. An index has no owner and no settings."],
+    ["What is Earn?", "A pool where people lend test dollars and bundle holders borrow them without selling. See <a href='#/earn'>Earn</a>."],
+    ["Where do prices come from?", `An agent copies real prices from Yahoo Finance when someone opens this site, and once a day. After ${days} days without one, dollar trading pauses. You can still leave with stock tokens.`],
+    ["Is this real money?", "No. It runs on a testnet. The prices are real; the dollars and stock tokens are not, and have no value."],
+    ["What could go wrong?", "The contracts are not audited. One agent writes the prices, and a wrong one would be used until corrected. This is not investment advice."],
+  ];
+}
+export function docsView() {
+  return `<div class="page-head"><h1>How it works</h1></div>
+    <ol class="steps card">
+      <li><b>Get test dollars</b><span>Free, in <a href="#/portfolio">Portfolio</a>.</span></li>
+      <li><b>Deposit</b><span>The index buys every stock at once.</span></li>
+      <li><b>Hold</b><span>One token follows them all.</span></li>
+      <li><b>Untie</b><span>Leave with dollars, or the stocks.</span></li>
+    </ol>
+    ${faqHtml(questions())}
+    <section class="card"><h2>From code</h2>
+<pre><code>await vault.write.deposit([usdAmount, minShares]);
+await vault.write.redeem([shares, minUsdOut]);
+await vault.write.redeemInKind([shares]);
+await vault.write.rebalance();</code></pre>
+      <p class="mute">Index tokens are plain ERC-20s. Addresses are in <a href="#/proof">Proof</a>.</p>
+    </section>`;
+}

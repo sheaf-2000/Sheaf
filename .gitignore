@@ -1,0 +1,9 @@
+node_modules/
+out/
+cache/
+broadcast/
+.env
+web/deployments.31337.json
+web/vendor.js
+web/stage.js
+api/_artifacts/
