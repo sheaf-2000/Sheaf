@@ -286,6 +286,7 @@ function proofView() {
       ${state.vaults.map((x) => row(esc(name(x)), copyable(x.address))).join("")}
       ${d.earn ? row("Earn", copyable(d.earn)) : ""}${row("Prices", copyable(d.oracle))}${row("Exchange", copyable(d.exchange))}${row("Test dollar", copyable(d.usd))}
       ${row("Stock tokens", d.stocks.map((s) => addrLink(s.address, "t" + s.ticker)).join(", "))}
+      ${row("Source code", '<a href="https://github.com/sheaf-2000/Sheaf" target="_blank" rel="noopener">GitHub</a>')}
       ${state.launch ? row("Deployed", dayOf(state.launch)) : ""}
     </dl></section>
     <section class="card"><h2>What you still trust</h2><dl class="terms">

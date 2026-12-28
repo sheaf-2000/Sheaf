@@ -135,7 +135,7 @@ function live() {
       ${a?.events?.length ? eventRows(a.events.slice(0, 5)) : `<div class="empty">${a?.error ? "Could not read the chain just now." : a && !a.loading ? "Quiet so far. Be the first to deposit." : "Reading the chain…"}</div>`}</div>
     <div class="card">${head("Check it yourself", "", `<a class="btn small line" href="#/proof">Proof</a>`)}<dl class="terms">
       ${row("Prices", `<span class="chip ${fresh ? "" : "bad"}">${fresh ? "In date" : "Out of date"}</span>`)}${row("Price source", "Yahoo Finance")}${p ? row("Written by", addrLink(p.keeper)) : ""}
-      ${state.vaults.map((v) => row(esc(name(v)), addrLink(v.address))).join("")}${row("Audited", "Not yet")}</dl></div></section>`;
+      ${state.vaults.map((v) => row(esc(name(v)), addrLink(v.address))).join("")}${row("Code", '<a href="https://github.com/sheaf-2000/Sheaf" target="_blank" rel="noopener">GitHub</a>')}${row("Audited", "Not yet")}</dl></div></section>`;
 }
 const CODE = [
   ["Prices", () => `curl ${location.origin}/api/history\n\n# a year of daily closes, free, no key\n# { "dates": [ … ], "closes": { "AAPL": [ … ] } }`],
@@ -144,7 +144,7 @@ const CODE = [
 ];
 function code() {
   const at = state.ui.code ?? 0;
-  return `<section class="sec">${head("Build on it", "Open prices, and four contract calls.", `<div class="seg sm" role="group" aria-label="Example">${CODE.map(([l], i) => `<button data-code="${i}" aria-pressed="${i === at}">${l}</button>`).join("")}</div>`)}
+  return `<section class="sec">${head("Build on it", 'Open prices, four contract calls, and all the code on <a href="https://github.com/sheaf-2000/Sheaf" target="_blank" rel="noopener">GitHub</a>.', `<div class="seg sm" role="group" aria-label="Example">${CODE.map(([l], i) => `<button data-code="${i}" aria-pressed="${i === at}">${l}</button>`).join("")}</div>`)}
     <pre class="card"><code>${esc(CODE[at][1](state.vaults[0]))}</code></pre></section>`;
 }
 const end = () => `<section class="sec finale"><h2>Hold them all in one.</h2><p>Test dollars are free. Try it with 10,000.</p>
