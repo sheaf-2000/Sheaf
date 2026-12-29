@@ -9,7 +9,7 @@ One token that holds a whole basket of tokenized stocks at fixed weights.
 - **Agents**: connect your own AI agent. It reads Sheaf and fills in a form. Only your wallet can sign.
 - **Earn**: lend test dollars for interest, or borrow them against a bundle without selling it.
 
-**Live site:** https://sheaf-index-mocha.vercel.app
+**Live site:** https://sheafindex.com
 
 Testnet only and not audited. Nothing here has real value.
 
