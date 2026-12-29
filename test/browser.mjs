@@ -239,6 +239,43 @@ await go(page, "#/", ".made .pick");
 await shot(page, "12h-home-made");
 console.log("make: six stocks, twenty stocks, deposits ok");
 
+// The Agents page: ask, follow the link, sign
+await settled();
+await go(page, "#/agents", ".talk .asks button");
+await shot(page, "12i-agents");
+await click(page, "[data-ask='0']");
+await page.waitForSelector(".talk .him .btn", { timeout: 20000 });
+assert.match(await text(page, ".talk"), /NVDA 40%, AVGO 15%/);
+await shot(page, "12j-agents-asked");
+await click(page, ".talk .him .btn");
+await page.waitForFunction(() => location.hash === "#/make" && document.querySelectorAll(".mix li").length === 5);
+assert.match(await text(page, ".asked"), /Make a bundle of 5 stocks and put 200 tUSD in/);
+assert.equal(await page.$eval("#mk-name", (el) => el.value), "My Chips");
+await new Promise((r) => setTimeout(r, 2500));
+await shot(page, "12k-handed-over");
+await click(page, "[data-mkform] #mk-go .btn");
+await okToast(page);
+await page.waitForFunction(() => /^#\/i\/CHIP/.test(location.hash), { timeout: 20000 });
+assert.equal(await page.$(".asked"), null, "the note goes once it is done");
+await settled();
+await page.evaluate(() => (location.hash = "#/do/deposit?symbol=sMAG7&amount=75"));
+await page.waitForFunction(() => location.hash === "#/i/sMAG7" && document.querySelector("#amt")?.value === "75");
+await click(page, "#go");
+await okToast(page);
+for (const [bad, home] of [["#/do/deposit?symbol=<img src=x>&amount=1", true], ["#/do/deposit?symbol=sMAG7&amount=-5", true], ["#/do/steal?to=0x1", true]]) {
+  await page.evaluate((h) => (location.hash = h), bad);
+  await page.waitForFunction(() => location.hash === "#/" && document.querySelector(".hero") && !document.querySelector(".asked"));
+}
+// a link opened cold, and Earn's forms
+await page.evaluate(() => (location.hash = "#/do/borrow?symbol=sMAG7&lock=20&percent=25"));
+await page.waitForFunction(() => location.hash === "#/earn" && document.querySelector("#lock-amt")?.value === "20" && document.querySelector("#loan-pct")?.value === "25");
+await page.evaluate(() => (location.hash = "#/do/lend?amount=40"));
+await page.waitForFunction(() => document.querySelector("#lend-amt")?.value === "40");
+await page.evaluate(() => { history.replaceState(null, "", "#/do/withdraw?symbol=CHIPS&amount=10.5&as=stocks"); location.reload(); });
+await page.waitForFunction(() => location.hash === "#/i/CHIPS" && document.querySelector("#amt")?.value === "10.5" && document.querySelector("[name=mode][value=kind]")?.checked, { timeout: 20000 });
+await page.waitForFunction(() => /^0x/.test(document.querySelector("#connect").textContent));
+console.log("agents: ask, review link, sign ok");
+
 await go(page, "#/portfolio", ".purse");
 assert.match(await text(page, "#view"), /Chip Kings & Co/);
 assert.match(await text(page, "#view"), /Stock tokens/);
@@ -270,7 +307,16 @@ await shot(page, "19-make-phone");
 await go(page, "#/i/BIGTWENT", "#trade");
 await new Promise((r) => setTimeout(r, 3000));
 await shot(page, "20-made-phone");
-await go(page, "#/make", "#mk-tiles .tile");
+await go(page, "#/agents", ".talk");
+await click(page, "[data-ask='1']");
+await page.waitForSelector(".talk div.him", { timeout: 20000 });
+await shot(page, "21-agents-phone");
+const wideAgents = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+assert.ok(wideAgents <= 0, `agents page is ${wideAgents}px too wide`);
+await page.evaluate(() => (location.hash = "#/do/make?name=Phone+Mix&symbol=PHONE&stocks=V:50,MA:50&amount=20"));
+await page.waitForSelector(".asked");
+await new Promise((r) => setTimeout(r, 2500));
+await shot(page, "22-handed-phone");
 const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 assert.ok(wide <= 0, `page is ${wide}px wider than the phone screen`);
 await page.close();

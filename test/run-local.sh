@@ -15,4 +15,5 @@ $FORGE script script/Deploy.s.sol --rpc-url http://127.0.0.1:8545 --private-key 
 PRIVATE_KEY=$KEY CHAIN_ID=31337 PRICE_SOURCE=sim node agent/agent.js --once | cut -c1-80
 node test/activity.mjs
 node test/smoke.mjs
+node test/mcp.mjs
 node test/browser.mjs

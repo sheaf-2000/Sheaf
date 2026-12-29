@@ -9,6 +9,7 @@ import { docsView } from "./docs.js";
 import { logo } from "./logos.js";
 import { earnView, earnHeld, earnNet } from "./earn.js";
 import { makeView } from "./make.js";
+import { agentsView } from "./agents.js";
 import { strip, marketTable, facts, homeMore, indexMore } from "./home.js";
 
 const E18 = 10n ** 18n;
@@ -302,10 +303,10 @@ function proofView() {
     </dl></section>`;
 }
 
-export const VIEWS = { home: homeView, index: indexView, stocks: stocksView, stock: stockView, make: makeView, earn: earnView, portfolio: portfolioView, ledger: ledgerView, proof: proofView, docs: docsView };
+export const VIEWS = { home: homeView, index: indexView, stocks: stocksView, stock: stockView, make: makeView, agents: agentsView, earn: earnView, portfolio: portfolioView, ledger: ledgerView, proof: proofView, docs: docsView };
 export function pageTitle(r) {
   const v = r.name === "index" && bySymbol(r.arg);
   const s = r.name === "stock" && state.prices.find((x) => x.ticker === r.arg);
-  const page = v ? title(v) : s ? s.name : { stocks: "Stocks", make: "Make a bundle", earn: "Earn", portfolio: "Portfolio", ledger: "Ledger", proof: "Proof", docs: "How it works" }[r.name];
+  const page = v ? title(v) : s ? s.name : { stocks: "Stocks", make: "Make a bundle", agents: "Agents", earn: "Earn", portfolio: "Portfolio", ledger: "Ledger", proof: "Proof", docs: "How it works" }[r.name];
   return page ? `${page} · Sheaf` : "Sheaf: stock indexes in one token, on Ink";
 }

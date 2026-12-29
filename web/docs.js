@@ -11,6 +11,7 @@ export function questions() {
     ["What keeps it balanced?", `Once a stock drifts ${trimPct(v.driftBps)} from its share, anyone can press Rebalance. Before that, the contract refuses.`],
     ["Can someone change the rules?", "No. An index has no owner and no settings."],
     ["Can I make my own?", "Yes. Pick up to 20 stocks and set their shares in <a href='#/make'>Make</a>. You earn the fees when others use it. Nobody can change it afterwards."],
+    ["Can my AI agent use it?", "Yes. Connect it in <a href='#/agents'>Agents</a>. It can look things up and fill in a form. Only you can sign."],
     ["What is Earn?", "A pool where people lend test dollars and bundle holders borrow them without selling. See <a href='#/earn'>Earn</a>."],
     ["Where do prices come from?", `An agent copies real prices from Yahoo Finance when someone opens this site, and once a day. After ${days} days without one, dollar trading pauses. You can still leave with stock tokens.`],
     ["Is this real money?", "No. It runs on a testnet. The prices are real; the dollars and stock tokens are not, and have no value."],

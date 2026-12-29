@@ -6,6 +6,7 @@ import { questions, faqHtml } from "./docs.js";
 import { logo } from "./logos.js";
 import { earnTeaser } from "./earn.js";
 import { makeTeaser } from "./make.js";
+import { agentsTeaser } from "./agents.js";
 import { row, stock, name, vhref, shref, day, dayMove, past, picked, eventRows } from "./views.js";
 
 const E18 = 10n ** 18n;
@@ -154,7 +155,7 @@ const end = () => `<section class="sec finale"><h2>Hold them all in one.</h2><p>
 
 export function homeMore() {
   return `<section class="sec">${head(`${cap(count(state.prices.length))} stocks, priced live`)}${facts()}<div class="card">${marketTable(11)}${state.prices.length > 11 ? `<a class="quiet all" href="#/stocks">See all ${state.prices.length}</a>` : ""}</div></section>
-    ${makeTeaser()}${steps()}${machine()}${spreadOut()}${earnTeaser()}${builtIn()}${compare()}${live()}${code()}
+    ${makeTeaser()}${agentsTeaser()}${steps()}${machine()}${spreadOut()}${earnTeaser()}${builtIn()}${compare()}${live()}${code()}
     <section class="sec">${head("Questions")}${faqHtml(questions())}</section>${end()}`;
 }
 /** Under an index: how far it has drifted, and what has happened to it. */

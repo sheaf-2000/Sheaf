@@ -18,6 +18,7 @@ export const state = {
   launch: null,   // unix time the contracts were deployed
   made: null,     // bundles people made: { total, count, list }
   earn: null,     // the lending pool and this user's place in it
+  asked: null,    // what a link filled in: { hash, what, spot }
   activity: null, // { events, older, loading }
   form: blankForm(),
   ui: { pane: "holdings", range: "1y", each: false, spec: "1,000", specIdx: 0, filter: "all" },
@@ -29,7 +30,7 @@ export function route() {
   if (a === "s" && b) return { name: "stock", arg: decodeURIComponent(b).toUpperCase(), nav: "stocks" };
   if (a === "activity") return { name: "ledger", nav: "ledger" };
   if (a === "how") return { name: "docs", nav: "docs" };
-  if (["stocks", "make", "earn", "portfolio", "ledger", "proof", "docs"].includes(a)) return { name: a, nav: a };
+  if (["stocks", "make", "agents", "earn", "portfolio", "ledger", "proof", "docs"].includes(a)) return { name: a, nav: a };
   return { name: "home", nav: "home" };
 }
 

@@ -3,6 +3,7 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
+import { toNodeHandler } from "@modelcontextprotocol/node";
 
 const ROOT = new URL("../web/", import.meta.url).pathname;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".woff2": "font/woff2" };
@@ -24,8 +25,19 @@ function history() {
   return { dates, closes, source: "made up for local testing", asOf: Math.floor(Date.now() / 1000) };
 }
 
+/** The agent connection against the local chain. Made on first use, once the contracts are deployed. */
+let mcp;
+async function agents(req, res) {
+  if (!mcp) {
+    const { sheafMcp } = await import("../agent/mcp.js");
+    mcp = toNodeHandler(sheafMcp({ dep: JSON.parse(await readFile(join(ROOT, "deployments.31337.json"), "utf8")), chainId: 31337, base: "http://127.0.0.1:5173" }));
+  }
+  return mcp(req, res);
+}
+
 createServer(async (req, res) => {
   const path = new URL(req.url, "http://x").pathname;
+  if (path === "/api/mcp") return agents(req, res);
   if (path === "/api/history") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(history()));
   if (path.startsWith("/api/")) return res.writeHead(404).end();
   try {

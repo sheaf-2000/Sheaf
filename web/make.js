@@ -4,13 +4,10 @@ import { state, $, esc, num, money, pct, signed, tone, short, count, plural, par
 import { stats, spark } from "./charts.js";
 import { faqHtml } from "./docs.js";
 import { logo } from "./logos.js";
+import { SECTORS } from "./sectors.js";
 import { row, vhref, day, dayMove, past } from "./views.js";
 
 export const MAX = 20, MIN = 2;
-const SECTORS = {
-  Tech: ["AAPL", "MSFT", "GOOGL", "AMZN", "META", "TSLA", "ORCL", "NFLX", "PLTR", "CRM", "UBER", "SHOP", "RDDT", "SPOT"], Chips: ["NVDA", "AVGO", "AMD", "TSM", "INTC"],
-  Crypto: ["COIN", "HOOD", "MSTR", "CRCL"], Money: ["JPM", "V", "MA", "BAC", "PYPL"], Brands: ["WMT", "COST", "KO", "MCD", "NKE", "SBUX", "DIS"], Health: ["LLY", "JNJ", "PFE"], Energy: ["XOM", "CVX"],
-};
 const STARTS = [
   ["Chip makers", ["NVDA", "AVGO", "AMD", "TSM", "INTC"]], ["Everyday brands", ["COST", "WMT", "KO", "MCD", "NKE", "SBUX", "DIS"]], ["Cards and banks", ["V", "MA", "JPM", "BAC", "PYPL"]],
   ["A bit of everything", ["AAPL", "NVDA", "AMZN", "JPM", "V", "COST", "KO", "LLY", "JNJ", "XOM", "COIN", "NFLX"]],

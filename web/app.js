@@ -9,6 +9,8 @@ import { VIEWS, pageTitle, quoteHtml, rodsOf, specOut, flatStage } from "./views
 import { machineOut, tmLabels } from "./home.js";
 import { earnInput, earnClick, earnSubmit } from "./earn.js";
 import { makeInput, makeClick, makeSubmit, draft } from "./make.js";
+import { agentAsk } from "./agents.js";
+import { takeHandoff, askedNote } from "./handoff.js";
 import { hangCord } from "./cord.js";
 import { bindCharts } from "./charts.js";
 
@@ -75,7 +77,7 @@ function render(quiet) {
   waiting = false;
   const r = route();
   document.title = pageTitle(r);
-  const html = VIEWS[r.name](r);
+  const html = askedNote() + VIEWS[r.name](r);
   if (html !== lastHtml && !view.querySelector("input[type=range]:active")) { // never pull a slider out from under a finger
     const focusId = document.activeElement?.id, caret = document.activeElement?.selectionStart;
     const open = [...view.querySelectorAll("details[open]")].map((d) => d.id);
@@ -108,9 +110,17 @@ function setMsg(text, err = false) {
   if (el) { el.textContent = text; el.className = "msg" + (err ? " err" : ""); }
 }
 
+/** A link that fills in a form: fill it, then show the page it belongs to. */
+function handoff() {
+  const to = takeHandoff(location.hash);
+  if (to) history.replaceState(null, "", location.pathname + location.search + to);
+  return !!to;
+}
 window.addEventListener("hashchange", () => {
-  const r = route();
+  if (!state.dep) return; // still starting: start() reads the address itself
   state.form = blankForm();
+  if (!handoff() && state.asked?.hash !== location.hash) state.asked = null;
+  const r = route();
   if (state.carry) { state.form.amount = state.carry; state.carry = null; }
   state.ui.pane = "holdings";
   scrollTo(0, 0);
@@ -132,6 +142,7 @@ async function act(pending, fn, done) {
     const hash = await fn((step) => toast(esc(step), "", true));
     await Promise.all([refresh(), loadMade(true)]);
     if (state.after) { location.hash = state.after; state.after = null; }
+    state.asked = null;
     toast(`${esc(done)} ${hash ? txLink(hash) : ""}`, "ok");
     stage?.pulse();
     loadActivity(true);
@@ -159,10 +170,12 @@ view.addEventListener("change", (ev) => {
   if (ev.target.name === "mode") { state.form.mode = ev.target.value; updateQuote(); syncStage(); }
   });
 view.addEventListener("click", (ev) => {
-  const t = ev.target.closest("[data-tab],[data-do],[data-copy],[data-pane],[data-range],[data-filter],[data-spec],[data-loose],[data-carry],[data-watch],[data-step],[data-code],[data-earn],[data-mk]");
+  const t = ev.target.closest("[data-tab],[data-do],[data-copy],[data-pane],[data-range],[data-filter],[data-spec],[data-loose],[data-carry],[data-watch],[data-step],[data-code],[data-earn],[data-mk],[data-ask],[data-app]");
   if (!t) return;
   const d = t.dataset, v = currentVault();
   if (d.tab) { state.form = { ...blankForm(), tab: d.tab }; render(); $("#amt")?.focus(); return; }
+  if (d.ask) return agentAsk(Number(d.ask), render);
+  if (d.app) { state.ui.app = Number(d.app); render(); return; }
   if (d.mk) return makeClick(d.mk, render, () => loadMade(true));
   if (d.earn) return earnClick(d.earn, t, act, render);
   if (d.pane) { state.ui.pane = d.pane; render(); return; }
@@ -173,7 +186,7 @@ view.addEventListener("click", (ev) => {
   if (d.code) { state.ui.code = Number(d.code); render(); return; }
   if (d.loose != null) { state.ui.loose = !state.ui.loose; render(); return; }
   if (d.carry != null) { const a = parseAmount(state.ui.spec, 6); state.carry = a == null ? null : formatUnits(a, 6); return; }
-  if (d.copy) { navigator.clipboard?.writeText(d.copy).then(() => { t.textContent = "Copied"; setTimeout(() => (t.textContent = "Copy"), 1500); }); return; }
+  if (d.copy) { navigator.clipboard?.writeText(d.copy).then(() => { const was = t.textContent; t.textContent = "Copied"; setTimeout(() => (t.textContent = was), 1500); }); return; }
   if (d.watch) {
     window.ethereum?.request({ method: "wallet_watchAsset", params: { type: "ERC20", options: { address: d.watch, symbol: d.symbol, decimals: 18 } } })
       .then((ok) => ok && toast(`${esc(d.symbol)} added to your wallet.`, "ok"))
@@ -181,6 +194,8 @@ view.addEventListener("click", (ev) => {
     return;
   }
   if (d.do === "connect") return connect();
+  if (d.do === "spot") return $(state.asked?.spot || "#view")?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "center" });
+  if (d.do === "unask") { state.asked = null; state.form = blankForm(); state.ui.make = state.ui.lend = state.ui.loan = undefined; render(); return; }
   if (d.do === "older") return loadActivity(false, true);
   if (d.do === "drip") return act("Sending 10,000 test dollars…", () => getTestUsd(state.pub, state.wallet, state.dep), "10,000 tUSD added to your wallet.");
   if (d.do === "max" && v) {
@@ -215,6 +230,11 @@ view.addEventListener("submit", (ev) => {
 });
 
 // -------------------------------------------------------------------- wallet
+/** Start over, keeping whatever a link filled in. */
+function again() {
+  if (state.asked) history.replaceState(null, "", location.pathname + location.search + state.asked.link);
+  location.reload();
+}
 async function connect(silent = false) {
   const eth = window.ethereum;
   if (!eth) {
@@ -240,8 +260,8 @@ async function connect(silent = false) {
     }
     state.user = accounts[0];
     state.wallet = createWalletClient({ account: accounts[0], chain, transport: custom(eth) });
-    eth.on?.("accountsChanged", () => location.reload());
-    eth.on?.("chainChanged", () => location.reload());
+    eth.on?.("accountsChanged", again);
+    eth.on?.("chainChanged", again);
     await Promise.all([refresh(), loadMade(true)]);
   } catch (e) {
     if (!silent) toast(esc(explain(e)), "err");
@@ -353,6 +373,7 @@ async function start() {
   }
   state.pub = createPublicClient({ chain, transport: http(params.get("rpc") ?? undefined), batch: { multicall: { batchSize: 8192 } } });
   try {
+    handoff();
     state.fixed = await readStatic(state.pub, state.dep);
     await refresh();
   } catch (e) {

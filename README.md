@@ -6,6 +6,7 @@ One token that holds a whole basket of tokenized stocks at fixed weights.
 - **Withdraw** to test dollars, or take the underlying stock tokens directly (works even if prices or trading are down).
 - **Rebalance**: anyone can trigger it, but only once a stock has drifted past the limit. No admin can change an index after it is created.
 - **Make your own**: pick 2 to 20 of 40 stocks, set the shares, name it, and get a token anyone can buy. Its maker earns the fees. Nobody can change it afterwards.
+- **Agents**: connect your own AI agent. It reads Sheaf and fills in a form. Only your wallet can sign.
 - **Earn**: lend test dollars for interest, or borrow them against a bundle without selling it.
 
 **Live site:** https://sheaf-index-mocha.vercel.app
@@ -27,9 +28,10 @@ On testnet the dollars (tUSD) and stocks (tAAPL…) are valueless test tokens, t
 | `src/testnet/` | test dollar with faucet, test stock token, test exchange |
 | `script/Deploy.s.sol` | deploys everything and writes `web/deployments.<chainId>.json` |
 | `agent/` | pushes real stock prices, rebalances drifted indexes and sells down unsafe loans |
-| `web/` | the web app: Indexes, Make, Stocks, Earn, Portfolio with faucet, Ledger, Proof, Docs |
+| `web/` | the web app: Indexes, Make, Stocks, Earn, Agents, Portfolio with faucet, Ledger, Proof, Docs |
 | `test/*.t.sol` | 41 contract tests, including fuzz and random-sequence tests |
 | `test/activity.mjs` | checks how the site reads its history |
+| `test/mcp.mjs` | drives the agent connection with the official MCP clients, new and old |
 | `test/smoke.mjs` | end-to-end check on a local chain using the web app's own code |
 | `test/browser.mjs` | drives the real page in headless Chrome with a stand-in wallet |
 | `test/run-local.sh` | one command: fresh local chain, deploy, agent pass, both checks above |
@@ -115,6 +117,7 @@ The site is plain ES modules in `web/`, with no framework. `npm run build` makes
 - `views.js` every page
 - `home.js` the long home page: price strip, market table, steps, calculator, comparison
 - `earn.js` the Earn page: lend, borrow, repay, and the open loans
+- `agents.js` the Agents page, `handoff.js` links that fill in a form
 - `make.js` the Make page: stock picker, shares, preview, and bundles people made
 - `logos.js` company logos from Ticker Logos; the footer credit link is a condition of using them
 - `cord.js` the hanging bulb that switches light and dark
@@ -124,6 +127,18 @@ The site is plain ES modules in `web/`, with no framework. `npm run build` makes
 - `api/history.js` a year of real daily closes for the charts (Yahoo Finance, Stooq as fallback)
 
 `bash test/run-local.sh` runs the contracts, the agent and a headless-browser pass over every page and at phone width.
+
+## Agents
+
+`api/mcp.js` is an MCP server at `/api/mcp`, built on the official TypeScript SDK. It speaks the 2026-07-28 version
+of the protocol and the older ones. It is open to anyone and has no key, so it cannot sign or send anything.
+
+- 8 tools read: overview, bundles, stocks, a backtest of any mix, Earn, a wallet by its public address, and activity.
+- 8 tools prepare: test dollars, deposit, withdraw, new bundle, lend, take back, borrow, repay. Each one checks the
+  step against the live contracts and returns a link such as `/#/do/deposit?symbol=sMAG7&amount=200`.
+- `web/handoff.js` turns that link into a filled-in form. The person checks it and signs in their own wallet.
+
+Names of bundles made by people are written by strangers. The server tells agents to treat them as labels only.
 
 ## Make your own
 
