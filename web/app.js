@@ -9,7 +9,7 @@ import { VIEWS, pageTitle, quoteHtml, rodsOf, specOut, flatStage } from "./views
 import { machineOut, tmLabels } from "./home.js";
 import { earnInput, earnClick, earnSubmit } from "./earn.js";
 import { makeInput, makeClick, makeSubmit, draft } from "./make.js";
-import { agentAsk } from "./agents.js";
+import { agentAsk, agentTool, agentsStart } from "./agents.js";
 import { takeHandoff, askedNote } from "./handoff.js";
 import { hangCord } from "./cord.js";
 import { bindCharts } from "./charts.js";
@@ -81,7 +81,9 @@ function render(quiet) {
   if (html !== lastHtml && !view.querySelector("input[type=range]:active")) { // never pull a slider out from under a finger
     const focusId = document.activeElement?.id, caret = document.activeElement?.selectionStart;
     const open = [...view.querySelectorAll("details[open]")].map((d) => d.id);
+    const slid = [...view.querySelectorAll(".asks .row,.tool-list,.reply .out")].map((x) => [x.scrollLeft, x.scrollTop]);
     view.innerHTML = lastHtml = html;
+    if (slid.length) view.querySelectorAll(".asks .row,.tool-list,.reply .out").forEach((x, i) => { [x.scrollLeft, x.scrollTop] = slid[i] ?? [0, 0]; });
     for (const id of open) document.getElementById(id)?.setAttribute("open", "");
     const el = focusId && view.querySelector("#" + CSS.escape(focusId));
     if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(caret, caret); } catch {} }
@@ -91,6 +93,7 @@ function render(quiet) {
   updateQuote();
   updateSpec();
   syncStage();
+  if (r.name === "agents") agentsStart(render);
 }
 function currentVault() {
   const r = route();
@@ -170,11 +173,12 @@ view.addEventListener("change", (ev) => {
   if (ev.target.name === "mode") { state.form.mode = ev.target.value; updateQuote(); syncStage(); }
   });
 view.addEventListener("click", (ev) => {
-  const t = ev.target.closest("[data-tab],[data-do],[data-copy],[data-pane],[data-range],[data-filter],[data-spec],[data-loose],[data-carry],[data-watch],[data-step],[data-code],[data-earn],[data-mk],[data-ask],[data-app]");
+  const t = ev.target.closest("[data-tab],[data-do],[data-copy],[data-pane],[data-range],[data-filter],[data-spec],[data-loose],[data-carry],[data-watch],[data-step],[data-code],[data-earn],[data-mk],[data-ask],[data-tool],[data-app]");
   if (!t) return;
   const d = t.dataset, v = currentVault();
   if (d.tab) { state.form = { ...blankForm(), tab: d.tab }; render(); $("#amt")?.focus(); return; }
   if (d.ask) return agentAsk(Number(d.ask), render);
+  if (d.tool) return agentTool(Number(d.tool), render);
   if (d.app) { state.ui.app = Number(d.app); render(); return; }
   if (d.mk) return makeClick(d.mk, render, () => loadMade(true));
   if (d.earn) return earnClick(d.earn, t, act, render);
@@ -194,6 +198,7 @@ view.addEventListener("click", (ev) => {
     return;
   }
   if (d.do === "connect") return connect();
+  if (d.do === "plug") return $("#plug")?.scrollIntoView({ behavior: calm ? "auto" : "smooth" });
   if (d.do === "spot") return $(state.asked?.spot || "#view")?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "center" });
   if (d.do === "unask") { state.asked = null; state.form = blankForm(); state.ui.make = state.ui.lend = state.ui.loan = undefined; render(); return; }
   if (d.do === "older") return loadActivity(false, true);

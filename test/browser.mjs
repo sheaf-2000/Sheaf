@@ -242,9 +242,24 @@ console.log("make: six stocks, twenty stocks, deposits ok");
 // The Agents page: ask, follow the link, sign
 await settled();
 await go(page, "#/agents", ".talk .asks button");
+await page.waitForSelector(".talk .him .btn", { timeout: 20000 }); // one question is answered on arrival
+await page.waitForFunction(() => document.querySelector(".reply .out").textContent.length > 200, { timeout: 20000 });
 await shot(page, "12i-agents");
+for (let i = 1; i < 6; i++) {
+  await click(page, `[data-ask='${i}']`);
+  await page.waitForSelector(".talk div.him", { timeout: 20000 });
+  if (i > 3) await shot(page, `12i-ask-${i}`, false);
+}
+const answers = [];
+for (let i = 0; i < 16; i++) {
+  await click(page, `[data-tool='${i}']`);
+  await page.waitForFunction(() => document.querySelector(".reply .out").textContent !== "…", { timeout: 20000 });
+  answers.push(await text(page, ".reply .out"));
+}
+console.log("tools shown:", answers.map((a) => (a.startsWith("{") ? "ok" : a)).join(" | "));
+assert.ok(answers.filter((a) => a.startsWith("{")).length >= 13, "most tools answer with their sample");
 await click(page, "[data-ask='0']");
-await page.waitForSelector(".talk .him .btn", { timeout: 20000 });
+await page.waitForFunction(() => document.querySelector(".talk .did").textContent.startsWith("Used") && document.querySelector(".talk .him .btn"), { timeout: 20000 });
 assert.match(await text(page, ".talk"), /NVDA 40%, AVGO 15%/);
 await shot(page, "12j-agents-asked");
 await click(page, ".talk .him .btn");
