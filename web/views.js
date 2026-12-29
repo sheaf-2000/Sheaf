@@ -10,6 +10,7 @@ import { logo } from "./logos.js";
 import { earnView, earnHeld, earnNet } from "./earn.js";
 import { makeView } from "./make.js";
 import { agentsView } from "./agents.js";
+import { nadoWarning, nadoBundle, nadoStock, nadoAll } from "./nado.js";
 import { strip, marketTable, facts, homeMore, indexMore } from "./home.js";
 
 const E18 = 10n ** 18n;
@@ -149,6 +150,7 @@ function couponHtml(v) {
       ${state.user ? `<button type="button" class="have" data-do="max">${dep ? `${have ? num(have.usd, 6) : "…"} tUSD` : `${num(v.userShares, 18, 4)} ${esc(v.symbol)}`} available</button>` : ""}
       ${dep ? "" : `<fieldset class="choice"><legend class="skip">Receive</legend>${opt("usd", "As dollars")}${opt("kind", "As stock tokens")}</fieldset>`}
       <dl class="quote" id="quote"></dl>
+      ${f.mode === "kind" && !dep ? "" : nadoWarning(v)}
       ${state.user
         ? `<button class="btn wide" id="go" ${state.busy ? "disabled" : ""}>${dep ? "Deposit" : "Withdraw"}</button>`
         : `<button type="button" class="btn wide" data-do="connect">Connect wallet</button>`}
@@ -187,6 +189,7 @@ function indexView(r) {
         <dl class="pair">${row("In the index", money(v.nav, 18, 0))}${row("Yours", state.user ? money(v.userValue) : "–")}</dl>
         <div class="seg panes" role="tablist" aria-label="About this index">${PANES.map(([k, l]) => `<button role="tab" aria-selected="${pane[0] === k}" data-pane="${k}">${l}</button>`).join("")}</div>
         <section class="card pane-${pane[0]}">${pane[2](v)}</section>
+        ${nadoBundle(v)}
         ${indexMore(v)}
       </div>
     </div>`;
@@ -194,7 +197,7 @@ function indexView(r) {
 
 // ------------------------------------------------------------------- stocks
 function stocksView() {
-  return `<div class="page-head"><h1>Stocks</h1><p class="lede">Real prices, copied on chain.</p></div>${facts()}<section class="card">${marketTable()}</section>`;
+  return `<div class="page-head"><h1>Stocks</h1><p class="lede">Real prices, copied on chain.</p></div>${facts()}${nadoAll()}<section class="card">${marketTable()}</section>`;
 }
 function stockView(r) {
   const s = state.prices.find((p) => p.ticker === r.arg);
@@ -210,6 +213,7 @@ function stockView(r) {
   return `<div class="page-head">${logo(s.ticker, "large")}<h1>${esc(s.name)}</h1><p class="price">${money(s.price)} <span class="${tone(d)}">${signed(d)}</span></p></div>
     <section class="card">${chart}</section>
     ${c ? `<dl class="facts">${row("Past month", `<span class="${tone(change(c, 21))}">${signed(change(c, 21), 1)}</span>`)}${row("Year low", usd(Math.min(...c.values)))}${row("Year high", usd(Math.max(...c.values)))}${row("Below its high", signed(c.values.at(-1) / Math.max(...c.values) - 1, 1))}</dl>` : ""}
+    ${nadoStock(s.ticker)}
     <section class="card"><dl class="terms">
       ${inside.map((v) => row(`Share of <a href="${vhref(v)}">${esc(name(v))}</a>`, pct(v.components.find((k) => k.ticker === s.ticker).currentBps))).join("") || row("Held by", "No index")}
       ${row("Price written", ago(s.updatedAt))}
@@ -283,6 +287,7 @@ function proofView() {
       ${row("Oldest price", ago(oldest))}
       ${row("New York market", marketOpen() ? "Open" : "Closed")}
       ${row("Source", "Yahoo Finance, then Stooq")}
+      ${state.nado?.stocks ? row("Compared with", `<a href="https://app.nado.xyz" target="_blank" rel="noopener">Nado</a>, ${ago(state.nado.asOf)}`) : ""}
       ${row("Trading pauses after", `${days} days without a price`)}
       ${row("Written by", p ? addrLink(p.keeper) : "…")}
       ${row("Its gas left", p ? `<span class="${low ? "down" : ""}">${num(p.keeperEth, 18, 5)} ETH${low ? ", running low" : ""}</span>` : "…")}

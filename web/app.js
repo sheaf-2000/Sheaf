@@ -353,6 +353,17 @@ async function loadProof() {
   } catch {}
 }
 
+/** What Nado says our stocks are worth. The site works the same without it. */
+async function loadNado() {
+  if (document.hidden) return;
+  try {
+    const res = await fetch("/api/nado"), json = res.ok ? await res.json() : null;
+    if (!json?.stocks) return;
+    state.nado = json;
+    if (!state.busy) render(true);
+  } catch {}
+}
+
 /** Ask the hosted agent to refresh prices and rebalance. It rate-limits itself. */
 async function pokeAgent() {
   if (chainId !== 763373 || document.hidden) return;
@@ -389,11 +400,13 @@ async function start() {
   loadMade();
   connect(true);
   loadHistory();
+  loadNado();
   loadProof();
   loadActivity(true);
   pokeAgent();
   state.pub.getBlock({ blockNumber: BigInt(state.dep.deployBlock ?? 0) }).then((b) => { state.launch = Number(b.timestamp); render(true); }).catch(() => {});
   setInterval(pokeAgent, 5 * 60 * 1000);
+  setInterval(loadNado, 60 * 1000);
   setInterval(loadHistory, 30 * 60 * 1000);
   setInterval(() => { if (!state.busy && !document.hidden) { refresh().catch(() => $("#net").classList.add("off")); loadMade(); } }, 15000);
   setInterval(() => { if (!state.busy && !document.hidden && !state.activity?.paged) loadActivity(true); }, 60000);

@@ -3,6 +3,7 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
+import { createPublicClient, formatUnits, http } from "viem";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 
 const ROOT = new URL("../web/", import.meta.url).pathname;
@@ -35,10 +36,24 @@ async function agents(req, res) {
   return mcp(req, res);
 }
 
+/** Stand-in for Nado: the local chain's own prices, each a little off, for the stocks it lists. */
+async function nado() {
+  const { CHAINS, readPrices } = await import("../web/lib.js");
+  const dep = JSON.parse(await readFile(join(ROOT, "deployments.31337.json"), "utf8"));
+  const list = await readPrices(createPublicClient({ chain: CHAINS[31337], transport: http() }), dep);
+  const spot = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA"], listed = [...spot, "AMD", "AVGO", "INTC", "MSTR", "CRCL", "LLY", "ORCL"];
+  const stocks = Object.fromEntries(list.filter((s) => listed.includes(s.ticker)).map((s, i) => {
+    const price = Number(formatUnits(s.price, 18)) * (1 + [0.031, 0.012, -0.004, 0.018, 0.034, -0.026, 0.021][i % 7]);
+    return [s.ticker, { price, traded: 41250.4 * (i + 1), open: 131214 + i * 9000, spot: spot.includes(s.ticker) ? { bid: price * 1.001, ask: price * 1.003 } : null }];
+  }));
+  return { stocks, source: "made up for local testing", asOf: Math.floor(Date.now() / 1000) };
+}
+
 createServer(async (req, res) => {
   const path = new URL(req.url, "http://x").pathname;
   if (path === "/api/mcp") return agents(req, res);
   if (path === "/api/history") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(history()));
+  if (path === "/api/nado") return nado().then((x) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(x)), () => res.writeHead(502).end());
   if (path.startsWith("/api/")) return res.writeHead(404).end();
   try {
     const file = join(ROOT, normalize(path === "/" ? "/index.html" : path));

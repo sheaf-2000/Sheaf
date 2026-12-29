@@ -53,6 +53,11 @@ export function sheafMcp({ dep, chainId = 763373, base, rpc }) {
     return res.json();
   });
   const hist = () => history().catch(() => null);
+  const nado = cached(30e3, async () => {
+    const res = await fetch(`${base}/api/nado`);
+    if (!res.ok) throw new Error("no answer from Nado");
+    return res.json();
+  });
 
   // ------------------------------------------------------------ small readers
   const closes = (h, t) => (h?.closes?.[t] ?? []).filter((x) => x > 0);
@@ -173,6 +178,16 @@ export function sheafMcp({ dep, chainId = 763373, base, rpc }) {
     tool("backtest_mix", "Test a mix on past prices", "How a mix of stocks would have done, using real closing prices. Good before prepare_bundle.", { stocks, period }, async (a) => {
       const mix = await mixOf(a.stocks);
       return { mix: mix.map((m) => ({ stock: m.ticker, percent: share(m.targetBps) })), ...(await past(mix, a.period)) };
+    });
+    tool("compare_with_nado", "Compare with Nado", "Sheaf's on-chain prices beside those on Nado, a separate exchange on Ink that trades many of the same stocks day and night. Good when New York is closed.", { symbol: symbol.optional().describe("Only the stocks in this bundle, and the bundle as a whole") }, async (a) => {
+      const [n, list, v] = await Promise.all([nado().catch(() => no("Nado is not answering right now. Try again in a minute.")), prices(), a.symbol ? bundle(a.symbol) : null]);
+      const rows = list.filter((s) => n.stocks[s.ticker] && s.price && (!v || v.components.some((c) => c.ticker === s.ticker))).map((s) => ({ t: s.ticker, ours: Number(formatUnits(s.price, 18)), theirs: n.stocks[s.ticker].price }));
+      const gap = (r) => r.theirs / r.ours - 1, whole = v && rows.length === v.components.length ? v.components.reduce((sum, c) => sum + (gap(rows.find((r) => r.t === c.ticker)) * c.currentBps) / 1e4, 0) : null;
+      return {
+        stocks: rows.map((r) => ({ stock: r.t, sheaf_usd: Number(r.ours.toFixed(2)), nado_usd: Number(r.theirs.toFixed(2)), nado_is_percent_above: pc(gap(r)) })),
+        ...(v ? { bundle: v.symbol, stocks_nado_lists: `${rows.length} of ${v.components.length}`, bundle_on_nado_percent_above: pc(whole) } : {}),
+        nado_read: day(n.asOf), note: "Nado prices are its perp mark prices on Ink mainnet, in dollars per share. They never change Sheaf's prices. Sheaf's follow the New York market.",
+      };
     });
     tool("get_earn", "Look at Earn", "The lending pool: rates, what is free to borrow, borrowing limits, and open loans.", {}, async () => {
       const v = await ours(), e = await readEarn(pub, dep, v);

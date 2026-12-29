@@ -239,6 +239,24 @@ await go(page, "#/", ".made .pick");
 await shot(page, "12h-home-made");
 console.log("make: six stocks, twenty stocks, deposits ok");
 
+// Prices beside Nado's
+await go(page, "#/i/sMAG7", ".balance.nado");
+assert.match(await text(page, ".coupon"), /Nado has these stocks \d\.\d% (higher|lower)/);
+assert.equal(await page.$$eval(".balance.nado li", (x) => x.length), 7);
+await shot(page, "12n-nado-index");
+await go(page, "#/i/sCRYPTO", ".balance.nado");
+assert.match(await text(page, ".main"), /Nado lists two of these four/);
+assert.equal(await page.$(".coupon .heed"), null, "no warning when Nado knows only part of a bundle");
+await go(page, "#/s/NVDA", ".heed, .terms");
+assert.match(await text(page, "#view"), /Stock token wNVDAx/);
+await shot(page, "12o-nado-stock");
+await go(page, "#/s/KO", ".chart");
+assert.doesNotMatch(await text(page, "#view"), /Against Nado/);
+await go(page, "#/stocks", ".balance.nado");
+assert.equal(await page.$$eval(".balance.nado li", (x) => x.length), 14);
+await shot(page, "12p-nado-stocks");
+console.log("nado: bundle, stock and list ok");
+
 // The Agents page: ask, follow the link, sign
 await settled();
 await go(page, "#/agents", ".talk .asks button");
@@ -251,7 +269,7 @@ for (let i = 1; i < 6; i++) {
   if (i > 3) await shot(page, `12i-ask-${i}`, false);
 }
 const answers = [];
-for (let i = 0; i < 16; i++) {
+for (let i = 0; i < 17; i++) {
   await click(page, `[data-tool='${i}']`);
   await page.waitForFunction(() => document.querySelector(".reply .out").textContent !== "…", { timeout: 20000 });
   answers.push(await text(page, ".reply .out"));
@@ -322,6 +340,11 @@ await shot(page, "19-make-phone");
 await go(page, "#/i/BIGTWENT", "#trade");
 await new Promise((r) => setTimeout(r, 3000));
 await shot(page, "20-made-phone");
+await go(page, "#/i/sMAG7", ".balance.nado");
+await shot(page, "23-nado-phone");
+assert.deepEqual(await page.$$eval(".main .card", (els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).length), 0, "a card runs off the phone");
+await go(page, "#/stocks", ".balance.nado");
+await shot(page, "24-nado-stocks-phone");
 await go(page, "#/agents", ".talk");
 await click(page, "[data-ask='1']");
 await page.waitForSelector(".talk div.him", { timeout: 20000 });

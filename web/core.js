@@ -14,6 +14,7 @@ export const state = {
   dep: null, pub: null, wallet: null, user: null, fixed: null,
   vaults: [], prices: [], purse: null, busy: false,
   hist: null,     // { dates, closes } a year of daily closes, or { error: true }
+  nado: null,     // what Nado says the same stocks are worth: { stocks, asOf }
   proof: null,    // keeper, owner, treasury and limits read from the contracts
   launch: null,   // unix time the contracts were deployed
   made: null,     // bundles people made: { total, count, list }

@@ -339,3 +339,12 @@ h3{margin:0;font-weight:400;font-size:1.15rem;letter-spacing:-.02em}
   .lines .him:has(.split,.terms,table){padding:18px 16px}.tool-list{display:flex;gap:6px;margin-inline:-18px;padding-inline:18px;overflow-x:auto;scrollbar-width:none}.tool-list p{display:none}.tool-list button{flex:none;margin:0;white-space:nowrap;box-shadow:inset 0 0 0 1px var(--line)}.reply .out{height:340px}}
 .look .logo,.slip .logo{--s:30px}[data-page=agents] .sec{margin-top:clamp(64px,8vw,100px)}.versus.line td{white-space:nowrap}
 @media (min-width:901px){.scene{height:276px}}.plug .chips.left{margin-top:0}@media (max-width:700px){.versus.line td,.versus.line thead th{padding-inline:12px}.yn{margin-right:6px}}
+
+/* ---- beside Nado */
+.balance.nado li{grid-template-columns:86px 1fr 72px 54px}.nado a{display:flex;align-items:center;gap:8px;text-decoration:none}.nado i:not(.logo)::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--mute);opacity:.45}.nado i.logo{height:var(--s);border-radius:50%}
+.nado u.up{background:var(--up)}.nado u.down{background:var(--down)}.nado span.mute{font-size:inherit}.nado+.by{margin-top:18px}
+.card .pair small{display:inline;margin-left:4px;font-size:.95rem;color:inherit}.card .pair small.up{color:var(--up)}.card .pair small.down{color:var(--down)}.card>.pair{margin:4px 0 22px}
+.chip.live::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--up)}
+.heed{margin:14px 0;padding:13px 16px;border-radius:16px;background:color-mix(in srgb,var(--gold) 16%,transparent);font-size:.9rem;line-height:1.45}
+.sec-head.hold{flex-wrap:nowrap;align-items:flex-start}.chip.live{flex:none;white-space:nowrap}
+@media (max-width:700px){.main td.num:nth-child(2):not(:last-child){white-space:normal}.main td.num:last-child{white-space:nowrap}}

@@ -133,6 +133,7 @@ const TOOLS = [
   ["get_bundle", "Look inside one", "What it holds, its price and how it did.", { symbol: "sCRYPTO" }],
   ["list_stocks", "Find a stock", "Search by name, ticker or kind.", { kind: "Energy" }],
   ["backtest_mix", "Test a mix", "Any 2 to 20 stocks, on real past prices.", { stocks: [{ stock: "KO" }, { stock: "PFE" }, { stock: "XOM" }], period: "6m" }],
+  ["compare_with_nado", "Compare with Nado", "Our prices beside Ink’s 24/7 exchange.", { symbol: "sMAG7" }],
   ["get_earn", "Look at Earn", "Rates, limits and what is free to borrow."],
   ["get_wallet", "Look at a wallet", "What a public address holds here.", { wallet: someone }],
   ["get_activity", "Recent activity", "The latest deposits, loans and rebalances.", { limit: 5 }],
@@ -148,8 +149,9 @@ const TOOLS = [
 const filled = (args = {}) => Object.fromEntries(Object.entries(args).map(([k, v]) => [k, typeof v === "function" ? v() : v]));
 function tools() {
   const at = state.ui.tool?.i ?? 0, now = state.ui.tool, [id, , about, args] = TOOLS[at];
+  const reads = TOOLS.findIndex(([id]) => id.startsWith("prepare"));
   const list = (from, to) => TOOLS.slice(from, to).map(([, label], k) => `<button type="button" data-tool="${from + k}" aria-pressed="${from + k === at}">${label}</button>`).join("");
-  return `<div class="card bench"><div class="tool-list"><p>Look things up</p>${list(0, 8)}<p>Get a step ready</p>${list(8, 16)}</div>
+  return `<div class="card bench"><div class="tool-list"><p>Look things up</p>${list(0, reads)}<p>Get a step ready</p>${list(reads)}</div>
     <div class="reply"><h3>${esc(TOOLS[at][1])}</h3><p class="mute">${about}</p>
       <p class="tag2">Your agent sends</p><pre><code>${esc(id)} ${esc(JSON.stringify(now?.args ?? filled(args), null, 1).replace(/\n\s*/g, " "))}</code></pre>
       <p class="tag2">Sheaf answers</p><pre class="out" tabindex="0" aria-live="polite"><code>${now?.error ? esc(now.error) : now?.out ? esc(JSON.stringify(now.out, null, 2)) : "…"}</code></pre></div></div>`;

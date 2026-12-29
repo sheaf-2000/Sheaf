@@ -124,6 +124,7 @@ The site is plain ES modules in `web/`, with no framework. `npm run build` makes
 - `docs.js` the written guide and questions
 - `charts.js` the backtest and the charts
 - `core.js` shared state and formatting, `lib.js` chain reads and writes
+- `api/nado.js` what the same stocks cost on Nado, Ink's order-book exchange. Shown beside our prices, never used by the contracts
 - `api/history.js` a year of real daily closes for the charts (Yahoo Finance, Stooq as fallback)
 
 `bash test/run-local.sh` runs the contracts, the agent and a headless-browser pass over every page and at phone width.
@@ -133,7 +134,7 @@ The site is plain ES modules in `web/`, with no framework. `npm run build` makes
 `api/mcp.js` is an MCP server at `/api/mcp`, built on the official TypeScript SDK. It speaks the 2026-07-28 version
 of the protocol and the older ones. It is open to anyone and has no key, so it cannot sign or send anything.
 
-- 8 tools read: overview, bundles, stocks, a backtest of any mix, Earn, a wallet by its public address, and activity.
+- 9 tools read: overview, bundles, stocks, a backtest of any mix, a price check against Nado, Earn, a wallet by its public address, and activity.
 - 8 tools prepare: test dollars, deposit, withdraw, new bundle, lend, take back, borrow, repay. Each one checks the
   step against the live contracts and returns a link such as `/#/do/deposit?symbol=sMAG7&amount=200`.
 - `web/handoff.js` turns that link into a filled-in form. The person checks it and signs in their own wallet.
