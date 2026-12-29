@@ -11,6 +11,8 @@ One token that holds a whole basket of tokenized stocks at fixed weights.
 
 **Live site:** https://sheafindex.com
 
+**X:** [@Sheaf_Index](https://x.com/Sheaf_Index)
+
 Testnet only and not audited. Nothing here has real value.
 
 Two indexes are deployed by default: **Mag 7** (AAPL, MSFT, NVDA, GOOGL, AMZN, META, TSLA, equal weight) and **Crypto Equities** (COIN, HOOD, MSTR, CRCL, equal weight).

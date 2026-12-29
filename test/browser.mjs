@@ -63,6 +63,7 @@ await click(page, "[data-spec='0']");
 await new Promise((r) => setTimeout(r, 5000));
 await shot(page, "00-hero", false);
 await shot(page, "01-home");
+assert.deepEqual(await page.$$eval('a[href^="https://x.com/"]', (l) => l.map((a) => a.href)), ["https://x.com/Sheaf_Index", "https://x.com/Sheaf_Index"], "the X account is linked from the main page and the footer");
 for (const [hash, sel, name] of [["#/stocks", "table .spark", "02-stocks"], ["#/make", ".tile", "02b-make-empty"], ["#/s/NVDA", ".chart", "03-stock"], ["#/proof", ".addr", "04-proof"], ["#/docs", ".docs", "05-docs"], ["#/ledger", ".chips", "06-ledger-empty"]]) {
   await go(page, hash, sel);
   await shot(page, name);

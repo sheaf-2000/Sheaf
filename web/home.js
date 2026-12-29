@@ -138,7 +138,7 @@ function live() {
       ${a?.events?.length ? eventRows(a.events.slice(0, 5)) : `<div class="empty">${a?.error ? "Could not read the chain just now." : a && !a.loading ? "Quiet so far. Be the first to deposit." : "Reading the chain…"}</div>`}</div>
     <div class="card">${head("Check it yourself", "", `<a class="btn small line" href="#/proof">Proof</a>`)}<dl class="terms">
       ${row("Prices", `<span class="chip ${fresh ? "" : "bad"}">${fresh ? "In date" : "Out of date"}</span>`)}${row("Price source", "Yahoo Finance")}${p ? row("Written by", addrLink(p.keeper)) : ""}
-      ${state.vaults.map((v) => row(esc(name(v)), addrLink(v.address))).join("")}${row("Code", '<a href="https://github.com/sheaf-2000/Sheaf" target="_blank" rel="noopener">GitHub</a>')}${row("Audited", "Not yet")}</dl></div></section>`;
+      ${state.vaults.map((v) => row(esc(name(v)), addrLink(v.address))).join("")}${row("Code", '<a href="https://github.com/sheaf-2000/Sheaf" target="_blank" rel="noopener">GitHub</a>')}${row("Official X account", '<a href="https://x.com/Sheaf_Index" target="_blank" rel="noopener">@Sheaf_Index</a>')}${row("Audited", "Not yet")}</dl></div></section>`;
 }
 const CODE = [
   ["Prices", () => `curl ${location.origin}/api/history\n\n# a year of daily closes, free, no key\n# { "dates": [ … ], "closes": { "AAPL": [ … ] } }`],
