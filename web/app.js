@@ -10,6 +10,7 @@ import { machineOut, tmLabels } from "./home.js";
 import { earnInput, earnClick, earnSubmit } from "./earn.js";
 import { makeInput, makeClick, makeSubmit, draft } from "./make.js";
 import { agentAsk, agentTool, agentsStart } from "./agents.js";
+import { loadHedge, guardInput, guardClick } from "./protect.js";
 import { takeHandoff, askedNote } from "./handoff.js";
 import { hangCord } from "./cord.js";
 import { bindCharts } from "./charts.js";
@@ -132,6 +133,7 @@ window.addEventListener("hashchange", () => {
   loadMade();
   if (r.name === "ledger" || currentVault()?.maker) loadActivity(true);
   if (r.name === "proof") loadProof();
+  if (r.name === "protect") loadHedge(render);
 });
 
 // ------------------------------------------------------------------- actions
@@ -159,6 +161,7 @@ async function act(pending, fn, done) {
 }
 
 view.addEventListener("input", (ev) => {
+  if (ev.target.dataset.gin) return guardInput(ev.target);
   if (ev.target.dataset.ein != null) return earnInput(ev.target);
   if (ev.target.dataset.mkin != null) return makeInput(ev.target);
   if (ev.target.id === "amt") { state.form.amount = ev.target.value; setMsg(""); updateQuote(); }
@@ -173,11 +176,12 @@ view.addEventListener("change", (ev) => {
   if (ev.target.name === "mode") { state.form.mode = ev.target.value; updateQuote(); syncStage(); }
   });
 view.addEventListener("click", (ev) => {
-  const t = ev.target.closest("[data-tab],[data-do],[data-copy],[data-pane],[data-range],[data-filter],[data-spec],[data-loose],[data-carry],[data-watch],[data-step],[data-code],[data-earn],[data-mk],[data-ask],[data-tool],[data-app]");
+  const t = ev.target.closest("[data-tab],[data-do],[data-copy],[data-pane],[data-range],[data-filter],[data-spec],[data-loose],[data-carry],[data-watch],[data-step],[data-code],[data-earn],[data-mk],[data-ask],[data-tool],[data-app],[data-guard]");
   if (!t) return;
   const d = t.dataset, v = currentVault();
   if (d.tab) { state.form = { ...blankForm(), tab: d.tab }; render(); $("#amt")?.focus(); return; }
   if (d.ask) return agentAsk(Number(d.ask), render);
+  if (d.guard) return guardClick(d.guard, act, render);
   if (d.tool) return agentTool(Number(d.tool), render);
   if (d.app) { state.ui.app = Number(d.app); render(); return; }
   if (d.mk) return makeClick(d.mk, render, () => loadMade(true));
@@ -268,6 +272,7 @@ async function connect(silent = false) {
     eth.on?.("accountsChanged", again);
     eth.on?.("chainChanged", again);
     await Promise.all([refresh(), loadMade(true)]);
+    if (route().name === "protect") loadHedge(render);
   } catch (e) {
     if (!silent) toast(esc(explain(e)), "err");
   }
@@ -364,6 +369,12 @@ async function loadNado() {
   } catch {}
 }
 
+async function loadNadoHours() {
+  try {
+    const res = await fetch("/api/nado?hours"), json = res.ok ? await res.json() : null;
+    if (json?.times?.length) { state.nadoHours = json; if (!state.busy) render(true); }
+  } catch {}
+}
 /** Ask the hosted agent to refresh prices and rebalance. It rate-limits itself. */
 async function pokeAgent() {
   if (chainId !== 763373 || document.hidden) return;
@@ -401,11 +412,15 @@ async function start() {
   connect(true);
   loadHistory();
   loadNado();
+  loadNadoHours();
+  if (route().name === "protect") loadHedge(render);
   loadProof();
   loadActivity(true);
   pokeAgent();
   state.pub.getBlock({ blockNumber: BigInt(state.dep.deployBlock ?? 0) }).then((b) => { state.launch = Number(b.timestamp); render(true); }).catch(() => {});
   setInterval(pokeAgent, 5 * 60 * 1000);
+  setInterval(() => { if (!state.busy && route().name === "protect") loadHedge(render); }, 15000);
+  setInterval(loadNadoHours, 20 * 60 * 1000);
   setInterval(loadNado, 60 * 1000);
   setInterval(loadHistory, 30 * 60 * 1000);
   setInterval(() => { if (!state.busy && !document.hidden) { refresh().catch(() => $("#net").classList.add("off")); loadMade(); } }, 15000);

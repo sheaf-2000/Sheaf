@@ -15,6 +15,9 @@ export const state = {
   vaults: [], prices: [], purse: null, busy: false,
   hist: null,     // { dates, closes } a year of daily closes, or { error: true }
   nado: null,     // what Nado says the same stocks are worth: { stocks, asOf }
+  nadoHours: null, // three days of hourly prices there
+  hedge: null,    // what can be shorted on Nado's testnet, with prices and rules
+  onNado: null,   // what this wallet has there: { free, nonce, shorts, purse }
   proof: null,    // keeper, owner, treasury and limits read from the contracts
   launch: null,   // unix time the contracts were deployed
   made: null,     // bundles people made: { total, count, list }
@@ -31,7 +34,7 @@ export function route() {
   if (a === "s" && b) return { name: "stock", arg: decodeURIComponent(b).toUpperCase(), nav: "stocks" };
   if (a === "activity") return { name: "ledger", nav: "ledger" };
   if (a === "how") return { name: "docs", nav: "docs" };
-  if (["stocks", "make", "agents", "earn", "portfolio", "ledger", "proof", "docs"].includes(a)) return { name: a, nav: a };
+  if (["stocks", "make", "agents", "earn", "protect", "portfolio", "ledger", "proof", "docs"].includes(a)) return { name: a, nav: a };
   return { name: "home", nav: "home" };
 }
 
@@ -68,7 +71,7 @@ export function ago(ts) {
 }
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2026-12-28" -> "28 Dec 2026" */
-export const dateLabel = (iso) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+export const dateLabel = (iso) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}${iso.length > 10 ? ", " + iso.slice(11, 16) : ""}`;
 export const dayOf = (ts) => dateLabel(new Date(ts * 1000).toISOString().slice(0, 10));
 
 export const addrLink = (a, label) => explorer

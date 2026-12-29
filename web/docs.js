@@ -14,6 +14,7 @@ export function questions() {
     ["Can my AI agent use it?", "Yes. Connect it in <a href='#/agents'>Agents</a>. It can look things up and fill in a form. Only you can sign."],
     ["What is Earn?", "A pool where people lend test dollars and bundle holders borrow them without selling. See <a href='#/earn'>Earn</a>."],
     ["Where do prices come from?", `An agent copies real prices from Yahoo Finance when someone opens this site, and once a day. After ${days} days without one, dollar trading pauses. You can still leave with stock tokens.`],
+    ["Can I protect my bundle from a fall?", "Partly. In <a href='#/protect'>Protect</a> you can open a short on Nado’s testnet beside it. It gains when prices drop, and costs you when they rise."],
     ["What is the Nado price?", "Nado is a separate exchange on Ink that trades many of the same stocks day and night. We show its price beside ours, and warn you when they drift apart. It never changes our price, and Nado has no part in running Sheaf."],
     ["Is this real money?", "No. It runs on a testnet. The prices are real; the dollars and stock tokens are not, and have no value."],
     ["What could go wrong?", "The contracts are not audited. One agent writes the prices, and a wrong one would be used until corrected. This is not investment advice."],

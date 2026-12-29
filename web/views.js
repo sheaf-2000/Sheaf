@@ -10,6 +10,8 @@ import { logo } from "./logos.js";
 import { earnView, earnHeld, earnNet } from "./earn.js";
 import { makeView } from "./make.js";
 import { agentsView } from "./agents.js";
+import { protectView, protectTeaser } from "./protect.js";
+import { aroundTheClock, carried, months, thousand, besideNasdaq } from "./deeper.js";
 import { nadoWarning, nadoBundle, nadoStock, nadoAll } from "./nado.js";
 import { strip, marketTable, facts, homeMore, indexMore } from "./home.js";
 
@@ -189,7 +191,11 @@ function indexView(r) {
         <dl class="pair">${row("In the index", money(v.nav, 18, 0))}${row("Yours", state.user ? money(v.userValue) : "–")}</dl>
         <div class="seg panes" role="tablist" aria-label="About this index">${PANES.map(([k, l]) => `<button role="tab" aria-selected="${pane[0] === k}" data-pane="${k}">${l}</button>`).join("")}</div>
         <section class="card pane-${pane[0]}">${pane[2](v)}</section>
+        ${carried(v)}
         ${nadoBundle(v)}
+        ${aroundTheClock(name(v), v.components.map((c) => [c.ticker, c.currentBps / v.components.reduce((s, x) => s + x.currentBps, 0)]))}
+        ${past(v, "1y") ? months(past(v, "1y").dates, past(v, "1y").nav) + thousand(past(v, "1y").nav) : ""}
+        ${protectTeaser(v)}
         ${indexMore(v)}
       </div>
     </div>`;
@@ -214,6 +220,8 @@ function stockView(r) {
     <section class="card">${chart}</section>
     ${c ? `<dl class="facts">${row("Past month", `<span class="${tone(change(c, 21))}">${signed(change(c, 21), 1)}</span>`)}${row("Year low", usd(Math.min(...c.values)))}${row("Year high", usd(Math.max(...c.values)))}${row("Below its high", signed(c.values.at(-1) / Math.max(...c.values) - 1, 1))}</dl>` : ""}
     ${nadoStock(s.ticker)}
+    ${aroundTheClock(s.ticker, [[s.ticker, 1]])}
+    ${c ? besideNasdaq(s.ticker) + months(c.dates, c.values) + thousand(c.values, "From real closing prices. The past does not predict the future.") : ""}
     <section class="card"><dl class="terms">
       ${inside.map((v) => row(`Share of <a href="${vhref(v)}">${esc(name(v))}</a>`, pct(v.components.find((k) => k.ticker === s.ticker).currentBps))).join("") || row("Held by", "No index")}
       ${row("Price written", ago(s.updatedAt))}
@@ -308,10 +316,10 @@ function proofView() {
     </dl></section>`;
 }
 
-export const VIEWS = { home: homeView, index: indexView, stocks: stocksView, stock: stockView, make: makeView, agents: agentsView, earn: earnView, portfolio: portfolioView, ledger: ledgerView, proof: proofView, docs: docsView };
+export const VIEWS = { home: homeView, index: indexView, stocks: stocksView, stock: stockView, make: makeView, agents: agentsView, earn: earnView, protect: protectView, portfolio: portfolioView, ledger: ledgerView, proof: proofView, docs: docsView };
 export function pageTitle(r) {
   const v = r.name === "index" && bySymbol(r.arg);
   const s = r.name === "stock" && state.prices.find((x) => x.ticker === r.arg);
-  const page = v ? title(v) : s ? s.name : { stocks: "Stocks", make: "Make a bundle", agents: "Agents", earn: "Earn", portfolio: "Portfolio", ledger: "Ledger", proof: "Proof", docs: "How it works" }[r.name];
+  const page = v ? title(v) : s ? s.name : { stocks: "Stocks", make: "Make a bundle", agents: "Agents", earn: "Earn", protect: "Protect", portfolio: "Portfolio", ledger: "Ledger", proof: "Proof", docs: "How it works" }[r.name];
   return page ? `${page} · Sheaf` : "Sheaf: stock indexes in one token, on Ink";
 }

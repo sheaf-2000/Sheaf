@@ -49,7 +49,7 @@ export default async function handler(req, res) {
   try {
     if (req.method === "POST") {
       const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
-      const kinds = Object.keys(body ?? {}).filter((k) => k !== "spot_leverage");
+      const kinds = Object.keys(body ?? {});
       if (kinds.length !== 1 || !["place_order", "withdraw_collateral"].includes(kinds[0]) || JSON.stringify(body).length > 4000) return res.status(400).json({ error: "Only a signed order or withdrawal can pass." });
       res.setHeader("cache-control", "no-store");
       const out = await ask("/gateway/v1/execute", { method: "POST", body: JSON.stringify(body) });

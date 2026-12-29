@@ -60,7 +60,10 @@ export function shortOf(market, dollars, room) {
 
 // ------------------------------------------------------------------- actions
 async function send(pub, wallet, request) {
-  const { request: ok } = await pub.simulateContract({ account: wallet.account, ...request });
+  let ok;
+  for (let i = 1; !ok; i++) { // an approval can take a moment to be seen
+    try { ok = (await pub.simulateContract({ account: wallet.account, ...request })).request; } catch (e) { if (i > 4 || !/\bTF\b|allowance/i.test(e.message)) throw e; await new Promise((r) => setTimeout(r, 1500)); }
+  }
   const hash = await wallet.writeContract(ok);
   const done = await pub.waitForTransactionReceipt({ hash });
   if (done.status !== "success") throw new Error("The transaction failed on chain.");
@@ -77,7 +80,7 @@ export async function putIn(pub, wallet, amount) {
 async function place(wallet, post, market, order) {
   const t = orderToSign(wallet.account.address, market, order);
   const signature = await wallet.signTypedData({ account: wallet.account, ...t });
-  return post({ place_order: { product_id: market.id, order: plain(t.message), signature } });
+  return post({ place_order: { product_id: market.id, order: plain(t.message), signature, borrow_margin: false } }); // never on borrowed dollars
 }
 export const openShort = (wallet, post, s) => place(wallet, post, s.market, { size: -s.size, price: tick(s.market.bid * (1 - SLIP), s.market, false), margin: s.margin, close: false });
 /** Buys back all of a short. It is only allowed to close, never to open. */
@@ -85,6 +88,21 @@ export const closeShort = (wallet, post, market, size) => place(wallet, post, ma
 export async function takeOut(wallet, post, amount, txNonce) {
   const t = withdrawToSign(wallet.account.address, amount, txNonce);
   const signature = await wallet.signTypedData({ account: wallet.account, ...t });
-  return post({ withdraw_collateral: { tx: plain(t.message), signature }, spot_leverage: false });
+  return post({ withdraw_collateral: { tx: plain(t.message), signature, spot_leverage: false } });
 }
-export { X18 };
+
+// ------------------------------------------------------------- how well it fits
+const moves = (v) => v.slice(1).map((x, i) => x / v[i] - 1);
+/** How a bundle has moved against another price: `beta` per 1% of it, and `fit`, where 1 is in step. */
+export function follow(bundle, other) {
+  const a = moves(bundle), b = moves(other), n = a.length, mean = (x) => x.reduce((s, y) => s + y, 0) / n, ma = mean(a), mb = mean(b);
+  let ab = 0, aa = 0, bb = 0;
+  for (let i = 0; i < n; i++) { ab += (a[i] - ma) * (b[i] - mb); aa += (a[i] - ma) ** 2; bb += (b[i] - mb) ** 2; }
+  return bb && aa ? { beta: ab / bb, fit: ab / Math.sqrt(aa * bb) } : null;
+}
+/** A bundle with a short beside it, resized each day. Funding and fees are not in it. */
+export function guarded(bundle, against, ratio) {
+  const a = moves(bundle), b = moves(against);
+  let v = bundle[0];
+  return [v, ...a.map((m, i) => (v *= 1 + m - ratio * b[i]))];
+}

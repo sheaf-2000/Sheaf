@@ -124,6 +124,7 @@ The site is plain ES modules in `web/`, with no framework. `npm run build` makes
 - `docs.js` the written guide and questions
 - `charts.js` the backtest and the charts
 - `core.js` shared state and formatting, `lib.js` chain reads and writes
+- `api/hedge.js` the way to Nado's testnet for the Protect page: markets, a wallet's shorts, and passing on orders the wallet has already signed. It holds no key
 - `api/nado.js` what the same stocks cost on Nado, Ink's order-book exchange. Shown beside our prices, never used by the contracts
 - `api/history.js` a year of real daily closes for the charts (Yahoo Finance, Stooq as fallback)
 

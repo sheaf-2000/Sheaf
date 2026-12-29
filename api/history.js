@@ -35,7 +35,7 @@ async function fromStooq(ticker) {
 
 export default async function handler(req, res) {
   try {
-    const tickers = dep.stocks.map((s) => s.ticker);
+    const tickers = [...dep.stocks.map((s) => s.ticker), "QQQ"]; // the Nasdaq 100 fund, to measure bundles against
     const used = new Set();
     const maps = await Promise.all(tickers.map(async (t) => {
       for (const [name, fn] of [["Yahoo Finance", fromYahoo], ["Stooq", fromStooq]]) {

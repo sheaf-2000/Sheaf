@@ -3,7 +3,7 @@
 //   run it with: bash test/run-local.sh   (starts a fresh chain, deploys, runs every check)
 import puppeteer from "puppeteer-core";
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 
 const OUT = "/tmp/sheaf-shots";
 mkdirSync(OUT, { recursive: true });
@@ -242,7 +242,7 @@ console.log("make: six stocks, twenty stocks, deposits ok");
 // Prices beside Nado's
 await go(page, "#/i/sMAG7", ".balance.nado");
 assert.match(await text(page, ".coupon"), /Nado has these stocks \d\.\d% (higher|lower)/);
-assert.equal(await page.$$eval(".balance.nado li", (x) => x.length), 7);
+assert.equal(await page.$$eval(".balance.nado:not(.carry) li", (x) => x.length), 7);
 await shot(page, "12n-nado-index");
 await go(page, "#/i/sCRYPTO", ".balance.nado");
 assert.match(await text(page, ".main"), /Nado lists two of these four/);
@@ -253,9 +253,50 @@ await shot(page, "12o-nado-stock");
 await go(page, "#/s/KO", ".chart");
 assert.doesNotMatch(await text(page, "#view"), /Against Nado/);
 await go(page, "#/stocks", ".balance.nado");
-assert.equal(await page.$$eval(".balance.nado li", (x) => x.length), 14);
+assert.equal(await page.$$eval(".balance.nado:not(.carry) li", (x) => x.length), 14);
 await shot(page, "12p-nado-stocks");
 console.log("nado: bundle, stock and list ok");
+
+// Protect: plan it, sign it, stop it, take the dollars back. A stand-in Nado checks each signature.
+const rpc = (method, params) => fetch("http://127.0.0.1:8545", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }).then((r) => r.json());
+for (const [at, what] of [["0x60F50F902b2E91aef7D6c700Eb22599e297fa86F", "StandInMoney"], ["0x698D87105274292B5673367DEC81874Ce3633Ac2", "StandInEndpoint"]]) await rpc("anvil_setCode", [at, JSON.parse(readFileSync(`out/NadoStandIn.sol/${what}.json`)).deployedBytecode.object]);
+await go(page, "#/protect", ".guard");
+await page.waitForSelector("#g-year .chart");
+await page.waitForFunction(() => document.querySelector("[data-guard=go]:not([disabled])"), { timeout: 20000 });
+assert.match(await text(page, "#g-plan"), /Short on Nado\$[\d,.]+ of the Nasdaq 100/);
+await shot(page, "12q-protect");
+const slide = (id, v) => page.evaluate((i, x) => { const e = document.querySelector("#g-" + i); e.value = x; e.dispatchEvent(new Event("input", { bubbles: true })); }, id, v);
+await slide("move", 30);
+assert.match(await text(page, "#g-move-out"), /closed the short|costs you/);
+await slide("share", 10);
+await slide("move", -20);
+await slide("share", 100);
+await click(page, "[data-guard=go]");
+await okToast(page);
+await page.waitForSelector("#running .pockets li");
+await settled();
+await shot(page, "12r-protected");
+assert.match(await text(page, ".guard"), /Protected/);
+await click(page, "[data-guard=stop]");
+await page.waitForFunction(() => /Stopped/.test(document.querySelector(".toast.ok")?.textContent) && !document.querySelector(".pockets"), { timeout: 20000 });
+await page.waitForFunction(() => document.querySelector("[data-guard=out]:not([disabled])"), { timeout: 20000 });
+await click(page, "[data-guard=out]");
+await page.waitForFunction(() => /On the way/.test(document.querySelector(".toast.ok")?.textContent), { timeout: 20000 });
+await page.waitForFunction(() => !document.querySelector("#running"), { timeout: 20000 });
+await click(page, "[data-guard='way:each']");
+assert.match(await text(page, "#g-plan"), /across 7 stocks/);
+await click(page, "[data-guard=go]");
+await page.waitForFunction(() => document.querySelectorAll("#running .pockets li").length === 7, { timeout: 40000 });
+await settled();
+await shot(page, "12s-protected-each");
+await click(page, "[data-guard=stop]");
+await page.waitForFunction(() => !document.querySelector(".pockets"), { timeout: 40000 });
+await settled();
+console.log("protect: plan, sign, stop, take back; one short and seven");
+await go(page, "#/i/sMAG7", ".months");
+await shot(page, "12t-index-deep");
+await go(page, "#/s/NVDA", ".months");
+await shot(page, "12u-stock-deep");
 
 // The Agents page: ask, follow the link, sign
 await settled();
@@ -340,6 +381,10 @@ await shot(page, "19-make-phone");
 await go(page, "#/i/BIGTWENT", "#trade");
 await new Promise((r) => setTimeout(r, 3000));
 await shot(page, "20-made-phone");
+await go(page, "#/protect", ".guard");
+await page.waitForSelector("#g-year .chart");
+await shot(page, "25-protect-phone");
+assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, "protect page is too wide");
 await go(page, "#/i/sMAG7", ".balance.nado");
 await shot(page, "23-nado-phone");
 assert.deepEqual(await page.$$eval(".main .card", (els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).length), 0, "a card runs off the phone");

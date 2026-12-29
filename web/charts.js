@@ -36,9 +36,10 @@ export function lineChart(id, dates, lines, mode = "pct", summary = "") {
   const lab = (t) => (mode === "pct" ? fmtPct(t, dec) || "0%" : fmtUsd(t, step < 1 ? 2 : 0));
   const months = [];
   dates.forEach((d, i) => { if (i && d.slice(0, 7) !== dates[i - 1].slice(0, 7)) months.push([i, d]); });
-  let marks = months.length >= 2
+  const nights = dates[0].length > 10 ? dates.flatMap((d, i) => (d.endsWith("T00:00") ? [[i, `${Number(d.slice(8, 10))} ${MON[d.slice(5, 7) - 1]}`]] : [])) : null; // hourly: mark each midnight
+  let marks = nights ?? (months.length >= 2
     ? months.filter((_, k) => k % Math.ceil(months.length / 6) === 0).map(([i, d]) => [i, MON[d.slice(5, 7) - 1] + (d.slice(5, 7) === "01" ? " " + d.slice(0, 4) : "")])
-    : [0, Math.floor(n / 2), n - 1].map((i) => [i, `${Number(dates[i].slice(8))} ${MON[dates[i].slice(5, 7) - 1]}`]);
+    : [0, Math.floor(n / 2), n - 1].map((i) => [i, `${Number(dates[i].slice(8))} ${MON[dates[i].slice(5, 7) - 1]}`]));
   marks = marks.filter(([i]) => x(i) > 30 && x(i) < 970);
   const main = data.find((l) => l.main) ?? data[0];
   registry.set(id, { dates, data, mode, lo, hi, main });
