@@ -130,7 +130,7 @@ const planCard = (p) => `<section class="card guard" aria-label="Your protection
     ${dial("share", "Protect", G().share, 10, 100, 5, SHOWN.share(G(), p.v))}${dial("room", "Room before it closes", G().room, 5, 60, 5, SHOWN.room(G()))}
     <p class="mute with">Short with</p>${seg("way", G().way, [["qqq", "Nasdaq 100"], ["each", "Each stock"]])}
     <div id="g-plan">${planOut()}</div><div id="g-steps">${steps(p)}</div>${button(p)}</section>`;
-const moveCard = () => `<section class="card if"><h2>If the bundle moves</h2><div id="g-move-out">${moveOut()}</div>${dial("move", "Drag it", G().move, -40, 40, 1, SHOWN.move(G()))}<div class="scale"><span>−40%</span><span>+40%</span></div><div id="g-ladder">${ladderOut()}</div></section>`;
+const moveCard = () => `<section class="card if"><h2>If the bundle moves</h2><div id="g-move-out">${moveOut()}</div>${dial("move", "Drag it", G().move, -40, 40, 1, SHOWN.move(G()))}<div class="scale"><span>−40%</span><span>+40%</span></div><div id="g-ladder">${ladderOut()}</div>${G().way === "qqq" ? `<p class="mute by">Assumes the Nasdaq 100 moves with your bundle the way it did last year. It may not.</p>` : ""}</section>`;
 
 // ------------------------------------------------------------- what is running
 const KEY = () => `sheaf-guard-${state.user?.toLowerCase()}`;
@@ -158,7 +158,7 @@ const pole = (n, what) => `<span><i><u class="${tone(n)}" style="${n > 0 ? "bott
 const tug = (a, b) => `<div class="tug">${pole(a, "bundle")}${pole(b, "short")}</div>`;
 const stories = () => `<div class="moves">${scene(tug(-0.2, 0.2), "Prices fall", "The short gains about what the protected part loses. You still hold the bundle.")}${scene(tug(0.1, -0.1), "Prices rise", "The bundle gains, the short gives some back. That is the price of protection.")}${scene(tug(0.35, -0.23), "Prices jump far", "Past your room, Nado can close the short. You lose what you set aside, and no more than that.")}</div>`;
 function ways(p) {
-  const f = p?.fit, cells = [["Signatures", "1", p ? String(p.listed.length) : "–"], ["Smallest you can protect", "about $100", p?.listed.length ? usd(Math.ceil((102 * 10000) / Math.min(...p.listed.map((c) => c.currentBps))), 0) : "–"], ["How close it follows", f ? `${(f.fit * 100).toFixed(0)}% in step` : "–", p ? (p.part > 0.995 ? "Exact" : `Exact on ${pct(p.part * 10000, 0)}`) : "–"], ["For each 1% it moves", f ? `${esc(name(p.v))} moved ${f.beta.toFixed(2)}%` : "–", "The same 1%"], ["Good for", "Most people", "Larger bundles"]];
+  const f = p?.fit, cells = [["Signatures", "1", p ? String(p.listed.length) : "–"], ["Smallest you can protect", f ? usd(Math.ceil(102 / f.beta), 0) : "–", p?.listed.length ? usd(Math.ceil((102 * 10000) / Math.min(...p.listed.map((c) => c.currentBps))), 0) : "–"], ["How close it follows", f ? `${(f.fit * 100).toFixed(0)}% in step` : "–", p ? (p.part > 0.995 ? "Exact" : `Exact on ${pct(p.part * 10000, 0)}`) : "–"], ["For each 1% it moves", f ? `${esc(name(p.v))} moved ${f.beta.toFixed(2)}%` : "–", "The same 1%"], ["Good for", "Most people", "Larger bundles"]];
   return `<div class="card scroll"><table class="versus fit"><thead><tr><th></th><th>Nasdaq 100</th><th>Each stock</th></tr></thead><tbody>${cells.map(([a, b, c]) => `<tr><th scope="row">${a}</th><td>${b}</td><td>${c}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function board(p) {
@@ -241,7 +241,16 @@ async function stop(step) {
   save({});
 }
 async function takeBack(step) {
-  const now = await fetch("/api/hedge?wallet=" + state.user).then((r) => r.json()), cents = BigInt(now.free) / 10n ** 12n - 1000000n;
+  const read = () => fetch("/api/hedge?wallet=" + state.user).then((r) => r.json());
+  let now = await read();
+  step("Checking what is free on Nado…");
+  for (let i = 0; i < 8; i++) { // a close takes a few seconds to settle, and asking for too much is refused
+    await wait(3000);
+    const next = await read(), same = next.free === now.free;
+    now = next;
+    if (same) break;
+  }
+  const cents = BigInt(now.free) / 10n ** 12n - 1000000n;
   if (cents <= 0n) throw new Error("There is nothing to take out.");
   step("Sign the withdrawal");
   await H.takeOut(state.wallet, post, cents, now.nonce);
