@@ -12,7 +12,7 @@ import { row, stock, name, vhref, shref, day, dayMove, past, picked, eventRows }
 
 const E18 = 10n ** 18n;
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
-const pickIndex = () => `<div class="seg sm" role="group" aria-label="Index">${state.vaults.map((v, i) =>
+export const pickIndex = () => `<div class="seg sm" role="group" aria-label="Index">${state.vaults.map((v, i) =>
   `<button data-spec="${i}" aria-pressed="${v === picked()}">${esc(name(v))}</button>`).join("")}</div>`;
 const head = (h, p = "", right = "") => `<header class="sec-head"><div><h2>${h}</h2>${p ? `<p class="mute">${p}</p>` : ""}</div>${right}</header>`;
 
@@ -127,7 +127,7 @@ function builtIn() {
 function compare() {
   const rows = [["One purchase", "Yes", "One per stock", "Yes"], ["Yearly fee", "None", "None", "Usually"], ["Rebalancing", "Anyone, by rule", "You do it", "The fund does it"],
     ["Take the stocks out", "Yes", "You hold them", "Rarely"], ["Borrow against it", "Yes", "Through a broker", "Through a broker"], ["Rules can change", "No", "Up to you", "Yes"], ["Real money today", "No, testnet", "Yes", "Yes"]];
-  return `<section class="sec">${head("Three ways to own seven stocks")}<div class="card scroll"><table class="versus"><thead><tr><th></th><th>Sheaf</th><th>Buy each one</th><th>A typical fund</th></tr></thead><tbody>
+  return `<section class="sec">${head("Three ways to own a bundle")}<div class="card scroll"><table class="versus"><thead><tr><th></th><th>Sheaf</th><th>Buy each one</th><th>A typical fund</th></tr></thead><tbody>
     ${rows.map(([k, ...c]) => `<tr><th scope="row">${k}</th>${c.map((x) => `<td>${x}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section>`;
 }
 

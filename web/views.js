@@ -1,7 +1,7 @@
 // Every page of Sheaf, as functions from state to HTML. The rule here: one idea per block, few words.
 import { quoteDeposit, quoteRedeem, quoteInKind } from "./lib.js";
 import {
-  state, chain, esc, money, num, usd, pct, trimPct, short, title, count, signed, tone, ago, dayOf,
+  state, chain, esc, money, num, usd, pct, trimPct, short, title, signed, tone, ago, dayOf,
   addrLink, txLink, parseAmount, marketOpen, closes, change, bySymbol, everyVault,
 } from "./core.js";
 import { backtest, stats, lineChart, spark, tail, RANGES, rangeLabel } from "./charts.js";
@@ -13,12 +13,11 @@ import { agentsView } from "./agents.js";
 import { protectView, protectTeaser } from "./protect.js";
 import { aroundTheClock, carried, months, thousand, besideNasdaq } from "./deeper.js";
 import { nadoWarning, nadoBundle, nadoStock, nadoAll } from "./nado.js";
-import { strip, marketTable, facts, homeMore, indexMore } from "./home.js";
+import { strip, marketTable, facts, homeMore, indexMore, pickIndex } from "./home.js";
 
 const E18 = 10n ** 18n;
 export const vhref = (v) => `#/i/${encodeURIComponent(v.symbol)}`;
 export const shref = (t) => `#/s/${encodeURIComponent(t)}`;
-const cap = (s) => s[0].toUpperCase() + s.slice(1);
 export const name = (v) => (v.maker ? v.name : title(v).replace(/ Index$/, ""));
 export const picked = () => state.vaults[state.ui.specIdx] ?? state.vaults[0];
 export const day = (ticker) => change(closes(ticker), 1);
@@ -80,8 +79,9 @@ export function specOut() {
 function homeView() {
   const v = picked(), loose = state.ui.loose;
   return `<section class="hero">
-      <h1>${cap(count(v.components.length))} stocks. One token.</h1>
-      <p class="lede">Hold the whole bundle. Untie it any time.</p>
+      <h1>Many stocks. One token.</h1>
+      <p class="lede">Hold a ready-made index, or make your own from ${state.prices.length} stocks. Untie it any time.</p>
+      ${pickIndex()}
       <div class="stage-slot"></div>
       <div class="buy">
         <label for="spec-amt">$</label><input id="spec-amt" inputmode="decimal" autocomplete="off" aria-label="Amount in dollars" value="${esc(state.ui.spec)}">

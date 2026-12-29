@@ -91,7 +91,8 @@ main.wrap{flex:1;padding-bottom:80px;outline:none}
 .flat i{width:clamp(18px,2.4vw,30px);margin-top:10px;border-radius:6px;background:linear-gradient(#FFD98C,#F59A1B 45%,#B85D08)}
 
 .hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:clamp(30px,6vh,64px)}
-.hero .lede{margin-top:14px}
+.hero .lede{margin-top:14px;max-width:34em;text-wrap:balance}
+.hero .seg{margin-top:20px;position:relative;z-index:1}
 .hero .stage-slot{width:100vw;height:clamp(330px,50vh,500px);-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 84%,transparent),linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent);mask-image:linear-gradient(transparent,#000 14%,#000 84%,transparent),linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent);-webkit-mask-composite:source-in;mask-composite:intersect}
 .buy{display:flex;align-items:center;width:min(100%,460px);padding:6px 6px 6px 24px;border-radius:99px;background:var(--card);position:relative;z-index:1}
 .buy:focus-within{box-shadow:0 0 0 2px var(--soft)}
