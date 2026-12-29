@@ -175,6 +175,22 @@ view.addEventListener("input", (ev) => {
 view.addEventListener("change", (ev) => {
   if (ev.target.name === "mode") { state.form.mode = ev.target.value; updateQuote(); syncStage(); }
   });
+async function copyFrom(t) {
+  const say = $("[data-say]", t) ?? t, was = say.textContent, text = t.dataset.copy;
+  if (was === "Copied") return;
+  let ok = (await navigator.clipboard?.writeText(text).then(() => true, () => false)) ?? false;
+  if (!ok) { // some in-app browsers refuse that, so try the old way
+    const box = Object.assign(document.createElement("textarea"), { value: text, readOnly: true });
+    box.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.append(box); box.select(); box.setSelectionRange(0, text.length);
+    try { ok = document.execCommand("copy"); } catch { /* shown below instead */ }
+    box.remove();
+  }
+  if (!ok) return toast(text);
+  say.textContent = "Copied";
+  setTimeout(() => (say.textContent = was), 1500);
+}
+$("#ca").addEventListener("click", (ev) => { const t = ev.target.closest("[data-copy]"); if (t) copyFrom(t); });
 view.addEventListener("click", (ev) => {
   const t = ev.target.closest("[data-tab],[data-do],[data-copy],[data-pane],[data-range],[data-filter],[data-spec],[data-loose],[data-carry],[data-watch],[data-step],[data-code],[data-earn],[data-mk],[data-ask],[data-tool],[data-app],[data-guard]");
   if (!t) return;
@@ -194,7 +210,7 @@ view.addEventListener("click", (ev) => {
   if (d.code) { state.ui.code = Number(d.code); render(); return; }
   if (d.loose != null) { state.ui.loose = !state.ui.loose; render(); return; }
   if (d.carry != null) { const a = parseAmount(state.ui.spec, 6); state.carry = a == null ? null : formatUnits(a, 6); return; }
-  if (d.copy) { navigator.clipboard?.writeText(d.copy).then(() => { const was = t.textContent; t.textContent = "Copied"; setTimeout(() => (t.textContent = was), 1500); }); return; }
+  if (d.copy) return void copyFrom(t);
   if (d.watch) {
     window.ethereum?.request({ method: "wallet_watchAsset", params: { type: "ERC20", options: { address: d.watch, symbol: d.symbol, decimals: 18 } } })
       .then((ok) => ok && toast(`${esc(d.symbol)} added to your wallet.`, "ok"))

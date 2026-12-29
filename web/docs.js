@@ -1,5 +1,5 @@
 // The guide, kept short.
-import { state, trimPct } from "./core.js";
+import { state, trimPct, short, TOKEN } from "./core.js";
 
 export const faqHtml = (qa) => `<section class="card docs">${qa.map(([q, a], i) => `<details id="q-${i}"><summary>${q}</summary><p>${a}</p></details>`).join("")}</section>`;
 export function questions() {
@@ -16,7 +16,8 @@ export function questions() {
     ["Where do prices come from?", `An agent copies real prices from Yahoo Finance when someone opens this site, and once a day. After ${days} days without one, dollar trading pauses. You can still leave with stock tokens.`],
     ["Can I protect my bundle from a fall?", "Partly. In <a href='#/protect'>Protect</a> you can open a short on Nado’s testnet beside it. It gains when prices drop, and costs you when they rise."],
     ["What is the Nado price?", "Nado is a separate exchange on Ink that trades many of the same stocks day and night. We show its price beside ours, and warn you when they drift apart. It never changes our price, and Nado has no part in running Sheaf."],
-    ["Is this real money?", "No. It runs on a testnet. The prices are real; the dollars and stock tokens are not, and have no value."],
+    ["What is $SHEAF?", `The project’s own token, live on Ink mainnet. It is not one of the indexes: it holds no stocks, and you don’t need it to use Sheaf. The only official contract is <a href="${TOKEN.url}" target="_blank" rel="noopener">${short(TOKEN.address)}</a>.`],
+    ["Is this real money?", "Not in the indexes. They run on a testnet: the prices are real; the dollars and stock tokens are not, and have no value. $SHEAF is separate. It trades on Ink mainnet for real money."],
     ["What could go wrong?", "The contracts are not audited. One agent writes the prices, and a wrong one would be used until corrected. This is not investment advice."],
   ];
 }

@@ -63,6 +63,13 @@ await click(page, "[data-spec='0']");
 await new Promise((r) => setTimeout(r, 5000));
 await shot(page, "00-hero", false);
 await shot(page, "01-home");
+await browser.defaultBrowserContext().overridePermissions("http://127.0.0.1:5173", ["clipboard-read", "clipboard-write", "clipboard-sanitized-write"]);
+await page.bringToFront();
+await click(page, "#ca button");
+await page.waitForFunction(() => document.querySelector("#ca [data-say]").textContent === "Copied");
+assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "0x3b2B6457dd4E19E2E84c6E58eC8a61c50Ae7acB8", "the band copies the whole $SHEAF address");
+await page.waitForFunction(() => document.querySelector("#ca [data-say]").textContent === "0x3b2B…acB8");
+assert.deepEqual(await page.$$eval('main a[href*="explorer.inkonchain.com"]', (l) => l.map((a) => a.href)), Array(2).fill("https://explorer.inkonchain.com/token/0x3b2B6457dd4E19E2E84c6E58eC8a61c50Ae7acB8"), "the main page links the same $SHEAF contract");
 assert.deepEqual(await page.$$eval('a[href^="https://x.com/"]', (l) => l.map((a) => a.href)), ["https://x.com/Sheaf_Index", "https://x.com/Sheaf_Index"], "the X account is linked from the main page and the footer");
 for (const [hash, sel, name] of [["#/stocks", "table .spark", "02-stocks"], ["#/make", ".tile", "02b-make-empty"], ["#/s/NVDA", ".chart", "03-stock"], ["#/proof", ".addr", "04-proof"], ["#/docs", ".docs", "05-docs"], ["#/ledger", ".chips", "06-ledger-empty"]]) {
   await go(page, hash, sel);

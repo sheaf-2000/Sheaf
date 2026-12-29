@@ -20,6 +20,12 @@ main.wrap{flex:1;padding-bottom:80px;outline:none}
 .skip{position:absolute;left:-9999px}.skip:focus{left:8px;top:8px;z-index:50;background:var(--card);padding:8px 14px}
 .lede{color:var(--mute);font-size:clamp(1rem,1.6vw,1.15rem)}
 
+.ca{position:relative;z-index:21;display:flex;align-items:center;justify-content:center;gap:4px;height:40px;padding-inline:12px;background:#FFB53D;color:#15131F;font-size:.88rem;font-weight:500;white-space:nowrap}
+.ca a{text-decoration:none}.ca a:hover{text-decoration:underline;text-underline-offset:4px}
+.ca button{display:flex;align-items:center;gap:7px;height:40px;padding:0 10px;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.ca span{min-width:6.7em;text-align:right}.ca svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ca :focus-visible{outline-color:#15131F;outline-offset:-3px}
+.whole{display:flex;align-items:center;gap:4px;margin:0 0 6px;overflow-wrap:anywhere;line-height:1.45}.whole .copy{flex:none}
 .mast{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--page) 78%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
 .mast-in{max-width:1080px;margin:auto;height:72px;padding-inline:clamp(16px,4vw,32px);display:grid;grid-template-columns:auto 1fr auto;gap:0 26px;align-items:center}
 .brand{display:flex;align-items:center;gap:9px;font-weight:500;font-size:1.2rem;letter-spacing:-.03em;text-decoration:none}

@@ -2,7 +2,7 @@
 import { quoteDeposit, quoteRedeem, quoteInKind } from "./lib.js";
 import {
   state, chain, esc, money, num, usd, pct, trimPct, short, title, signed, tone, ago, dayOf,
-  addrLink, txLink, parseAmount, marketOpen, closes, change, bySymbol, everyVault,
+  TOKEN, addrLink, txLink, parseAmount, marketOpen, closes, change, bySymbol, everyVault,
 } from "./core.js";
 import { backtest, stats, lineChart, spark, tail, RANGES, rangeLabel } from "./charts.js";
 import { docsView } from "./docs.js";
@@ -289,7 +289,14 @@ function proofView() {
   const d = state.dep, f = state.fixed, p = state.proof, days = Math.round(f.maxAge / 86400);
   const oldest = Math.min(...state.prices.map((s) => s.updatedAt)), fresh = oldest + f.maxAge > Date.now() / 1000;
   const low = p && p.keeperEth < 5n * 10n ** 14n;
-  return `<div class="page-head"><h1>Proof</h1><p class="lede">Read live from the chain. Check any of it yourself.</p></div>
+  return `<div class="page-head"><h1>Proof</h1><p class="lede">Check any of it yourself. Prices and limits are read live from the chain.</p></div>
+    <section class="card"><h2>$SHEAF</h2><p class="whole"><a href="${TOKEN.url}" target="_blank" rel="noopener">${TOKEN.address}</a><button class="copy" data-copy="${TOKEN.address}">Copy</button></p><dl class="terms">
+      ${row("Network", "Ink mainnet")}
+      ${row("What it is", "The project’s token. Not an index, and it holds no stocks.")}
+      ${row("Needed to use Sheaf", "No. The vaults work without it.")}
+      ${row("Other SHEAF tokens", "Not ours")}
+      ${row("To be sure", "Match the whole address")}
+    </dl></section>
     <section class="card"><h2>Prices</h2><dl class="terms">
       ${row("Status", `<span class="chip ${fresh ? "" : "bad"}">${fresh ? "In date" : "Out of date"}</span>`)}
       ${row("Oldest price", ago(oldest))}

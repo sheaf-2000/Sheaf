@@ -13,7 +13,9 @@ One token that holds a whole basket of tokenized stocks at fixed weights.
 
 **X:** [@Sheaf_Index](https://x.com/Sheaf_Index)
 
-Testnet only and not audited. Nothing here has real value.
+**$SHEAF, on Ink mainnet:** [`0x3b2B6457dd4E19E2E84c6E58eC8a61c50Ae7acB8`](https://explorer.inkonchain.com/token/0x3b2B6457dd4E19E2E84c6E58eC8a61c50Ae7acB8)
+
+The vaults are testnet only and not audited, and the money in them is test money. $SHEAF is the project's token. It is not an index, it holds no stocks, and nothing in this repo uses it.
 
 Two indexes are deployed by default: **Mag 7** (AAPL, MSFT, NVDA, GOOGL, AMZN, META, TSLA, equal weight) and **Crypto Equities** (COIN, HOOD, MSTR, CRCL, equal weight).
 

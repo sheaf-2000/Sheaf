@@ -9,6 +9,9 @@ export const explorer = chain?.blockExplorers?.default.url;
 export const $ = (s, el = document) => el.querySelector(s);
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+/** The project's own token, on Ink mainnet. Not an index: the vaults here never touch it. */
+export const TOKEN = { address: "0x3b2B6457dd4E19E2E84c6E58eC8a61c50Ae7acB8", url: "https://explorer.inkonchain.com/token/0x3b2B6457dd4E19E2E84c6E58eC8a61c50Ae7acB8" };
+
 export const blankForm = () => ({ tab: "deposit", mode: "usd", amount: "", msg: "", err: false });
 export const state = {
   dep: null, pub: null, wallet: null, user: null, fixed: null,
