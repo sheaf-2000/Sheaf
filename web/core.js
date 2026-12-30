@@ -10,7 +10,7 @@ export const $ = (s, el = document) => el.querySelector(s);
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 /** The project's own token, on Ink mainnet. Not an index: the vaults here never touch it. */
-export const TOKEN = { address: "0x3b2B6457dd4E19E2E84c6E58eC8a61c50Ae7acB8", url: "https://explorer.inkonchain.com/token/0x3b2B6457dd4E19E2E84c6E58eC8a61c50Ae7acB8" };
+export const TOKEN = { address: "0x3b2B6457dd4E19E2E84c6E58eC8a61c50Ae7acB8", url: "https://explorer.inkonchain.com/token/0x3b2B6457dd4E19E2E84c6E58eC8a61c50Ae7acB8", buy: "https://www.hookit.fun/token/0x3b2B6457dd4E19E2E84c6E58eC8a61c50Ae7acB8" };
 
 export const blankForm = () => ({ tab: "deposit", mode: "usd", amount: "", msg: "", err: false });
 export const state = {
@@ -53,8 +53,10 @@ export const title = (v) => (v.maker ? v.name : v.name.replace(/^Sheaf /, "")); 
 export const everyVault = () => [...state.vaults, ...(state.made?.list ?? [])];
 export const bySymbol = (s) => everyVault().find((v) => v.symbol === s);
 const words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
-words[20] = "twenty"; words[40] = "forty";
+words[20] = "twenty"; words[40] = "forty"; words[50] = "fifty";
 export const count = (n) => words[n] ?? String(n);
+/** ["a", "b", "c"] -> "a, b or c" */
+export const listed = (items, last = "and") => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} ${last} ${items.at(-1)}`);
 export const plural = (n, word) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
 
 /** A fraction as a signed percentage: 0.0123 -> "+1.23%". Null shows as a dash. */

@@ -4,7 +4,7 @@
 // and signs in their own wallet, so a bad link can suggest a step but never take one.
 import { state, esc, blankForm } from "./core.js";
 
-const OURS = ["sMAG7", "sCRYPTO"];
+const LENT = ["sMAG7", "sCRYPTO"]; // the indexes Earn lends against, in the order they were deployed
 const NUMBER = /^\d{1,15}(\.\d{1,18})?$/;
 
 /** Reads the address bar. Fills the form and returns the page it is on, or null if this is not such a link. */
@@ -13,7 +13,7 @@ export function takeHandoff(hash) {
   if (!m) return null;
   const q = new URLSearchParams(m[2]), num = (k) => (NUMBER.test(q.get(k) ?? "") ? q.get(k) : null);
   const sym = /^[A-Za-z0-9]{2,12}$/.test(q.get("symbol") ?? "") ? q.get("symbol") : null, amount = num("amount");
-  const at = OURS.indexOf(sym);
+  const at = LENT.indexOf(sym);
   const ask = { hash: "#/", what: "", spot: "" };
   const fill = {
     dollars() { return { hash: "#/portfolio", what: "Get 10,000 test dollars", spot: ".purse" }; },

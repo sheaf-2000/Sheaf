@@ -7,6 +7,7 @@ import { logo } from "./logos.js";
 import * as H from "./hedge.js";
 
 const EXAMPLE = 1000;
+const LOOSE = 0.35; // below this, a bundle moves so differently from the Nasdaq 100 that a short on it protects nothing
 const G = () => (state.ui.guard ??= { of: null, share: 50, room: 20, way: "qqq", move: -10 });
 const mk = () => state.hedge?.markets ?? null;
 const mine = () => (state.user ? state.onNado : null);
@@ -36,7 +37,7 @@ const held = (v) => Number(v.userValue ?? 0n) / 1e18;
 
 // ------------------------------------------------------------------- the plan
 /** The bundle's past year beside the Nasdaq 100's, on the same days. */
-function against(v) {
+export function against(v) {
   const b = past(v, "1y"), raw = state.hist?.closes?.QQQ;
   if (!b || !raw) return null;
   let last = raw.find((x) => x > 0);
@@ -47,15 +48,15 @@ export function planFor(v) {
   const g = G(), all = mk(), fit = against(v), own = held(v), base = own || EXAMPLE, cover = (base * g.share) / 100, room = g.room / 100;
   if (!all) return null;
   const listed = v.components.filter((c) => all[c.ticker]?.live), part = listed.reduce((s, c) => s + c.currentBps, 0) / 10000;
-  const beta = fit?.beta ?? 1;
-  const want = g.way === "qqq" ? (all.QQQ?.live ? [["QQQ", cover * beta]] : []) : listed.map((c) => [c.ticker, (cover * c.currentBps) / 10000]);
+  const beta = fit?.beta ?? 1, apart = g.way === "qqq" && !!fit && fit.fit < LOOSE;
+  const want = g.way === "qqq" ? (all.QQQ?.live && !apart ? [["QQQ", cover * beta]] : []) : listed.map((c) => [c.ticker, (cover * c.currentBps) / 10000]);
   const shorts = want.map(([t, d]) => ({ t, want: d, ...(d > 0 ? H.shortOf(all[t], d, room) : null) })), small = shorts.filter((s) => !s.size), ok = shorts.filter((s) => s.size);
   const sum = (k) => ok.reduce((s, x) => s + x[k], 0), have = mine(), free = have ? H.from18(have.free) : 0;
   const waiting = ok.filter((s) => !have?.shorts.some((x) => x.id === s.market.id)), margin = waiting.reduce((s, x) => s + x.margin, 0);
   const needed = waiting.length ? margin + waiting.reduce((s, x) => s + x.fee, 0) * 2 + 1.05 : 0; // room for both fees, and for Nado's $1 to take dollars out
   const stray = (have?.shorts ?? []).filter((x) => !ok.some((s) => s.market.id === x.id));
   const least = shorts.length ? Math.ceil(Math.max(...want.map(([t, d]) => (all[t].min * 1.02 * base) / d)) * (g.share / 100)) : null;
-  return { v, g, fit, own, base, cover, beta, listed, part, shorts, ok, small, waiting, stray, dollars: sum("dollars"), margin: sum("margin"), fee: sum("fee"), perDay: ok.reduce((s, x) => s + x.dollars * x.market.funding, 0), needed, add: needed > free ? Math.max(5, Math.ceil(needed - free)) : 0, least };
+  return { v, g, fit, apart, own, base, cover, beta, listed, part, shorts, ok, small, waiting, stray, dollars: sum("dollars"), margin: sum("margin"), fee: sum("fee"), perDay: ok.reduce((s, x) => s + x.dollars * x.market.funding, 0), needed, add: needed > free ? Math.max(5, Math.ceil(needed - free)) : 0, least };
 }
 /** What each side does when the bundle moves by `m`. A short can lose the dollars set aside for it, and no more. */
 function result(p, m) {
@@ -75,7 +76,7 @@ export function moveOut() {
   if (!p) return `<div class="empty">Reading Nado’s markets…</div>`;
   const m = G().move / 100, r = result(p, m), most = Math.max(...[-0.4, 0.4, m].flatMap((x) => { const y = result(p, x); return [y.bundle, y.short, y.both].map(Math.abs); }), 1);
   const bar = (t, n, main) => `<li class="${main ? "main" : ""}"><b>${t}</b><i><u class="${tone(n / p.base)}" style="${n < 0 ? "right" : "left"}:50%;width:${Math.max(0.6, (Math.abs(n) / most) * 50).toFixed(1)}%"></u></i><span class="${tone(n / p.base)}">${cash(n)}</span></li>`;
-  const kept = r.bundle < 0 && r.short > 0 ? `The short covers ${Math.min(100, (r.short / -r.bundle) * 100).toFixed(0)}% of the fall.` : r.shut ? `Prices rose past your room, so Nado closed the short. You lose what was set aside, and the bundle keeps its gain.` : r.bundle > 0 ? `Protection costs you ${usd(Math.max(0, -r.short))} of the gain.` : "Nothing moves, nothing changes.";
+  const kept = !p.ok.length ? "With no short beside it, the bundle moves on its own." : r.bundle < 0 && r.short > 0 ? `The short covers ${Math.min(100, (r.short / -r.bundle) * 100).toFixed(0)}% of the fall.` : r.shut ? `Prices rose past your room, so Nado closed the short. You lose what was set aside, and the bundle keeps its gain.` : r.bundle > 0 ? `Protection costs you ${usd(Math.max(0, -r.short))} of the gain.` : "Nothing moves, nothing changes.";
   return `<ul class="balance seesaw">${bar(esc(name(p.v)), r.bundle)}${bar("The short", r.short)}${bar("Together", r.both, true)}</ul><p class="says" aria-live="polite">${kept}</p>`;
 }
 /** The same sums at a few set points, so nothing has to be dragged to be seen. */
@@ -88,17 +89,18 @@ export function planOut() {
   const p = planFor(chosen()), g = G();
   if (!p) return "";
   const days = p.perDay;
-  return `<dl class="terms">${row("Short on Nado", p.ok.length ? `${usd(p.dollars)}${g.way === "qqq" ? " of the Nasdaq 100" : ` across ${plural(p.ok.length, "stock")}`}` : "Too small")}
+  return `<dl class="terms">${row("Short on Nado", p.ok.length ? `${usd(p.dollars)}${g.way === "qqq" ? " of the Nasdaq 100" : ` across ${plural(p.ok.length, "stock")}`}` : p.small.length ? "Too small" : "Nothing to short")}
     ${row("Set aside for it", usd(p.margin))}${row("Nado may close it", p.ok.length ? `if ${g.way === "qqq" ? "the Nasdaq" : "a stock"} rises ${g.room}%` : "–")}
     ${row("Funding now", p.ok.length ? `<span class="${tone(days / p.dollars)}">${cash(days)}</span> a day` : "–")}${row("Fee to open and close", p.ok.length ? usd(p.fee * 2) : "–")}</dl>
     ${p.small.length ? `<p class="heed" role="note"><b>${p.ok.length ? `${p.small.map((s) => s.t).join(", ")} would be too small.` : "Too small to short."}</b> Nado’s smallest order is $100${g.way === "each" ? " for each stock" : ""}. Protect at least ${usd(p.least, 0)}${g.way === "each" ? ", or use the Nasdaq 100 instead" : ""}.</p>` : ""}
-    ${g.way === "each" && p.part < 0.995 ? `<p class="heed" role="note"><b>Nado only lists ${pct(p.part * 10000, 0)} of this bundle.</b> The rest would stay unprotected.</p>` : ""}
-    ${g.way === "qqq" && p.fit && p.fit.fit < 0.75 ? `<p class="heed" role="note"><b>A loose fit.</b> ${esc(name(p.v))} often moves apart from the Nasdaq 100, so this covers only part of its falls.</p>` : ""}
+    ${g.way === "each" && !p.listed.length ? `<p class="heed" role="note"><b>Nado’s testnet lists none of these stocks.</b> There is nothing to short one by one.</p>` : g.way === "each" && p.part < 0.995 ? `<p class="heed" role="note"><b>Nado only lists ${pct(p.part * 10000, 0)} of this bundle.</b> The rest would stay unprotected.</p>` : ""}
+    ${p.apart ? `<p class="heed" role="note"><b>Not a match.</b> ${esc(name(p.v))} hardly moves with the Nasdaq 100, so a short on it would not soften its falls. It would just be a second bet.</p>` : g.way === "qqq" && p.fit && p.fit.fit < 0.75 ? `<p class="heed" role="note"><b>A loose fit.</b> ${esc(name(p.v))} often moves apart from the Nasdaq 100, so this covers only part of its falls.</p>` : ""}
     ${days < 0 && p.ok.length && -days / p.dollars > 0.003 ? `<p class="heed" role="note"><b>This one is expensive to hold.</b> At today’s rate, funding would eat ${(-days / p.dollars * 100).toFixed(1)}% of the short every day.</p>` : ""}`;
 }
 export function yearOut() {
   const p = planFor(chosen()), f = p?.fit, g = G();
   if (!f) return `<div class="empty">${state.hist?.error ? "Price history is not available right now." : "Reading a year of prices…"}</div>`;
+  if (p.apart || !p.v.components.length || (g.way === "each" && !p.listed.length)) return `<div class="empty">${p.apart ? `${esc(name(p.v))} goes its own way, so a Nasdaq 100 short has nothing to protect.` : "Nado lists none of these stocks, so there is nothing to compare."}</div>`;
   const s = g.share / 100, with_ = g.way === "qqq" ? H.guarded(f.b.nav, f.q, s * f.beta) : H.guarded(f.b.nav, f.b.nav, s * p.part), a = stats(f.b.nav), b = stats(with_);
   const cell = (t, x, y, d = 1) => `<tr><th scope="row">${t}</th><td>${signed(y, d)}</td><td>${signed(x, d)}</td></tr>`;
   return `<div class="keys"><span class="k2">With protection</span><span>${esc(name(p.v))} alone</span></div>
@@ -130,7 +132,7 @@ const planCard = (p) => `<section class="card guard" aria-label="Your protection
     ${dial("share", "Protect", G().share, 10, 100, 5, SHOWN.share(G(), p.v))}${dial("room", "Room before it closes", G().room, 5, 60, 5, SHOWN.room(G()))}
     <p class="mute with">Short with</p>${seg("way", G().way, [["qqq", "Nasdaq 100"], ["each", "Each stock"]])}
     <div id="g-plan">${planOut()}</div><div id="g-steps">${steps(p)}</div>${button(p)}</section>`;
-const moveCard = () => `<section class="card if"><h2>If the bundle moves</h2><div id="g-move-out">${moveOut()}</div>${dial("move", "Drag it", G().move, -40, 40, 1, SHOWN.move(G()))}<div class="scale"><span>−40%</span><span>+40%</span></div><div id="g-ladder">${ladderOut()}</div>${G().way === "qqq" ? `<p class="mute by">Assumes the Nasdaq 100 moves with your bundle the way it did last year. It may not.</p>` : ""}</section>`;
+const moveCard = () => `<section class="card if"><h2>If the bundle moves</h2><div id="g-move-out">${moveOut()}</div>${dial("move", "Drag it", G().move, -40, 40, 1, SHOWN.move(G()))}<div class="scale"><span>−40%</span><span>+40%</span></div><div id="g-ladder">${ladderOut()}</div>${G().way === "qqq" && !planFor(chosen())?.apart ? `<p class="mute by">Assumes the Nasdaq 100 moves with your bundle the way it did last year. It may not.</p>` : ""}</section>`;
 
 // ------------------------------------------------------------- what is running
 const KEY = () => `sheaf-guard-${state.user?.toLowerCase()}`;
@@ -158,7 +160,7 @@ const pole = (n, what) => `<span><i><u class="${tone(n)}" style="${n > 0 ? "bott
 const tug = (a, b) => `<div class="tug">${pole(a, "bundle")}${pole(b, "short")}</div>`;
 const stories = () => `<div class="moves">${scene(tug(-0.2, 0.2), "Prices fall", "The short gains about what the protected part loses. You still hold the bundle.")}${scene(tug(0.1, -0.1), "Prices rise", "The bundle gains, the short gives some back. That is the price of protection.")}${scene(tug(0.35, -0.23), "Prices jump far", "Past your room, Nado can close the short. You lose what you set aside, and no more than that.")}</div>`;
 function ways(p) {
-  const f = p?.fit, cells = [["Signatures", "1", p ? String(p.listed.length) : "–"], ["Smallest you can protect", f ? usd(Math.ceil(102 / f.beta), 0) : "–", p?.listed.length ? usd(Math.ceil((102 * 10000) / Math.min(...p.listed.map((c) => c.currentBps))), 0) : "–"], ["How close it follows", f ? `${(f.fit * 100).toFixed(0)}% in step` : "–", p ? (p.part > 0.995 ? "Exact" : `Exact on ${pct(p.part * 10000, 0)}`) : "–"], ["For each 1% it moves", f ? `${esc(name(p.v))} moved ${f.beta.toFixed(2)}%` : "–", "The same 1%"], ["Good for", "Most people", "Larger bundles"]];
+  const f = p?.fit, cells = [["Signatures", "1", p?.listed.length ? String(p.listed.length) : "–"], ["Smallest you can protect", f && !(f.fit < LOOSE) ? usd(Math.ceil(102 / f.beta), 0) : "–", p?.listed.length ? usd(Math.ceil((102 * 10000) / Math.min(...p.listed.map((c) => c.currentBps))), 0) : "–"], ["How close it follows", f ? `${Math.max(0, f.fit * 100).toFixed(0)}% in step` : "–", p ? (p.part > 0.995 ? "Exact" : p.part ? `Exact on ${pct(p.part * 10000, 0)}` : "Not listed") : "–"], ["For each 1% it moves", f ? `${esc(name(p.v))} moved ${f.beta.toFixed(2).replace("-", "−")}%` : "–", p?.listed.length ? "The same 1%" : "–"], ["Good for", "Most people", "Larger bundles"]];
   return `<div class="card scroll"><table class="versus fit"><thead><tr><th></th><th>Nasdaq 100</th><th>Each stock</th></tr></thead><tbody>${cells.map(([a, b, c]) => `<tr><th scope="row">${a}</th><td>${b}</td><td>${c}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function board(p) {
@@ -266,7 +268,7 @@ export function guardClick(what, act, render) {
 /** On a bundle's page and at home: what protection would have done. */
 export function protectTeaser(v, big) {
   const f = against(v);
-  if (!f) return "";
+  if (!f || f.fit < LOOSE) return "";
   const a = stats(f.b.nav), b = stats(H.guarded(f.b.nav, f.q, 0.5 * f.beta));
   return `<${big ? 'section class="sec"' : "div"}><a class="card shield" href="#/protect"><div><h2>Soften the fall</h2><p class="mute">Hold the bundle, and short the market beside it on Nado.</p></div>
     <dl><div><dt>Deepest fall this year</dt><dd class="down">${signed(a.dd, 1)}</dd></div><div><dt>Half protected</dt><dd>${signed(b.dd, 1)}</dd></div></dl><span class="btn small">Protect</span></a></${big ? "section" : "div"}>`;

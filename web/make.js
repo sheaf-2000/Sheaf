@@ -6,10 +6,11 @@ import { faqHtml } from "./docs.js";
 import { logo } from "./logos.js";
 import { SECTORS } from "./sectors.js";
 import { row, vhref, day, dayMove, past } from "./views.js";
+import { lentNames } from "./earn.js";
 
 export const MAX = 20, MIN = 2;
 const STARTS = [
-  ["Chip makers", ["NVDA", "AVGO", "AMD", "TSM", "INTC"]], ["Everyday brands", ["COST", "WMT", "KO", "MCD", "NKE", "SBUX", "DIS"]], ["Cards and banks", ["V", "MA", "JPM", "BAC", "PYPL"]],
+  ["The AI build-out", ["NVDA", "MSFT", "AVGO", "TSM", "ORCL"]], ["Everyday brands", ["COST", "WMT", "KO", "MCD", "NKE", "SBUX", "DIS"]], ["Ways to pay", ["V", "MA", "PYPL", "SHOP", "CRCL"]],
   ["A bit of everything", ["AAPL", "NVDA", "AMZN", "JPM", "V", "COST", "KO", "LLY", "JNJ", "XOM", "COIN", "NFLX"]],
 ];
 const M = () => (state.ui.make ??= { picks: [], q: "", sector: "All", name: "", symbol: "", ownSymbol: false, usd: "100", shown: 12 });
@@ -40,7 +41,7 @@ function problem() {
   if (state.purse && a > state.purse.usd) return `You have ${num(state.purse.usd, 6)} test dollars.`;
   return "";
 }
-const reserved = (s) => ["SMAG7", "SCRYPTO", "SHEAF", "TUSD"].includes(s) || state.prices.some((p) => p.ticker === s) || !!bySymbol(s);
+const reserved = (s) => ["SHEAF", "TUSD"].includes(s) || state.vaults.some((v) => v.symbol.toUpperCase() === s) || state.prices.some((p) => p.ticker === s) || !!bySymbol(s);
 /** A symbol from the name, until someone types their own. "Chip Kings" becomes CHIPKING. */
 const symbolOf = (m) => (m.ownSymbol ? m.symbol : m.name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8));
 
@@ -118,7 +119,7 @@ const QA = () => [
   ["What do I earn?", `${pct(state.fixed.make.feeBps, 2)} of every deposit, and of every withdrawal to dollars, goes straight to the wallet that made the bundle. Leaving with the stocks themselves is free, so that pays nothing.`],
   ["Can I change it later?", "No, and nobody else can. People who buy it know the mix will never be swapped. If you want a different mix, make a new one."],
   ["Who can buy it?", "Anyone. It appears here and has its own page to share. It is a normal token, so it can be sent around too."],
-  ["Can people borrow against it?", "Not yet. Earn only takes our two indexes, because a brand new mix has not been judged for risk."],
+  ["Can people borrow against it?", `Not yet. Earn only takes ${lentNames()}, because a brand new mix has not been judged for risk.`],
 ];
 
 // ---------------------------------------------------------------------- page

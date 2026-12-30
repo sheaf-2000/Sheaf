@@ -5,7 +5,8 @@ One token that holds a whole basket of tokenized stocks at fixed weights.
 - **Deposit** test dollars: the vault buys every stock at its target weight and mints index tokens.
 - **Withdraw** to test dollars, or take the underlying stock tokens directly (works even if prices or trading are down).
 - **Rebalance**: anyone can trigger it, but only once a stock has drifted past the limit. No admin can change an index after it is created.
-- **Make your own**: pick 2 to 20 of 40 stocks, set the shares, name it, and get a token anyone can buy. Its maker earns the fees. Nobody can change it afterwards.
+- **Six ready-made indexes**: Mag 7, Crypto Equities, Chips, Banks, Energy and Health.
+- **Make your own**: pick 2 to 20 of 50 stocks, set the shares, name it, and get a token anyone can buy. Its maker earns the fees. Nobody can change it afterwards.
 - **Agents**: connect your own AI agent. It reads Sheaf and fills in a form. Only your wallet can sign.
 - **Earn**: lend test dollars for interest, or borrow them against a bundle without selling it.
 
@@ -15,9 +16,18 @@ One token that holds a whole basket of tokenized stocks at fixed weights.
 
 **$SHEAF, on Ink mainnet:** [`0x3b2B6457dd4E19E2E84c6E58eC8a61c50Ae7acB8`](https://explorer.inkonchain.com/token/0x3b2B6457dd4E19E2E84c6E58eC8a61c50Ae7acB8)
 
-The vaults are testnet only and not audited, and the money in them is test money. $SHEAF is the project's token. It is not an index, it holds no stocks, and nothing in this repo uses it.
+The vaults are testnet only and not audited, and the money in them is test money. $SHEAF is the project's token. It is not an index, it holds no stocks, and nothing in this repo uses it. It trades on [Hookit](https://www.hookit.fun/token/0x3b2B6457dd4E19E2E84c6E58eC8a61c50Ae7acB8).
 
-Two indexes are deployed by default: **Mag 7** (AAPL, MSFT, NVDA, GOOGL, AMZN, META, TSLA, equal weight) and **Crypto Equities** (COIN, HOOD, MSTR, CRCL, equal weight).
+Six indexes are ready-made. Each holds its stocks in equal shares:
+
+| Index | Holds |
+|---|---|
+| Mag 7 | AAPL, MSFT, NVDA, GOOGL, AMZN, META, TSLA |
+| Crypto Equities | COIN, HOOD, MSTR, CRCL |
+| Chips | NVDA, AVGO, AMD, TSM, INTC, QCOM, MU |
+| Banks | JPM, BAC, WFC, GS, MS |
+| Energy | XOM, CVX, COP, SLB, OXY |
+| Health | LLY, JNJ, PFE, UNH, ABBV |
 
 On testnet the dollars (tUSD) and stocks (tAAPL…) are valueless test tokens, traded on a test exchange at the oracle price. Stock prices are real, pushed on chain by the agent from Yahoo Finance (Stooq as a fallback).
 
@@ -42,17 +52,23 @@ On testnet the dollars (tUSD) and stocks (tAAPL…) are valueless test tokens, t
 
 ## Live on Ink Sepolia
 
-Deployed 28 Dec 2026. Addresses are in `web/deployments.763373.json`.
+Deployed 28 Dec 2026. Chips, Banks, Energy, Health and ten more stocks followed on 30 Dec 2026. Addresses are in `web/deployments.763373.json`.
 
 | Contract | Address |
 |---|---|
 | Mag 7 Index (sMAG7) | `0x22E25355fBbFFBB02d7798219E0037a4c8deCA92` |
 | Crypto Equities Index (sCRYPTO) | `0xacD566b2d0Bf672eF90C0E0A77B2B7Ce8Da4fda3` |
+| Chips Index (sCHIPS) | `0xDccAfE4De71a2a795F799B31Fe248093aF6aA4f2` |
+| Banks Index (sBANKS) | `0x7C99C8e1Db66d2686d62c2166505d2F7D1f301C4` |
+| Energy Index (sENERGY) | `0x2C7efCE3BB82249C6802C64B0C94bb2810afa2A1` |
+| Health Index (sHEALTH) | `0x841b21Fcd66107b7191D4BF787aB8068641E1F64` |
 | Earn | `0xcb678a86633fa07755243Dc5958f577055E15153` |
-| Bundle maker | `0x90e66f09263FbDFFBB8195C25C81aF8a16b4dD0F` |
+| Bundle maker | `0x7afE6E0ACb20D9f139320235F2D2D21844644DF7` |
 | Test dollar (tUSD) | `0xEF2DFDC05c7DD416d77c5682a659E481643b0222` |
 | Price oracle | `0x7844D59dba1bd0d7128B0D5af44fd3aC0d65db9a` |
 | Test exchange | `0xEA9C2fDc74E5f334DD38DeA423E64D8b7594677d` |
+
+The stock list in a bundle maker is fixed, so the one that lists 50 stocks replaced an earlier one with 40 (`0x90e66f09263FbDFFBB8195C25C81aF8a16b4dD0F`), which nobody had used.
 
 Deployer, oracle keeper and fee treasury are all the testnet-only wallet `0xcF902885e9DCA28889FD7668A26784E3b999344B`. Its key lives only in the Vercel project's `PRIVATE_KEY` setting.
 
@@ -110,7 +126,7 @@ This is a testnet build. Going live with real assets needs, at minimum:
 
 ## Status
 
-Live on Ink Sepolia: both indexes, Earn and the bundle maker are deployed, and the hosted agent is pushing real prices. Contract tests pass, and the web page (faucet, deposit, both kinds of withdrawal, lend, borrow, repay) was run end to end in headless Chrome against a local chain with a stand-in wallet. The page has not been tried with a real wallet app yet.
+Live on Ink Sepolia: all six indexes, Earn and the bundle maker are deployed, and the hosted agent is pushing real prices. Contract tests pass, and the web page (faucet, deposit, both kinds of withdrawal, lend, borrow, repay) was run end to end in headless Chrome against a local chain with a stand-in wallet. The page has not been tried with a real wallet app yet.
 
 ## The interface
 
@@ -119,7 +135,7 @@ The site is plain ES modules in `web/`, with no framework. `npm run build` makes
 - `app.js` start-up, wallet, data loading and events
 - `ui/stage.js` the live 3D bundle (three.js, built into `web/stage.js`): one rod per stock, height is today's move; add `?quality=full` to stop it dropping detail on slow machines
 - `views.js` every page
-- `home.js` the long home page: price strip, market table, steps, calculator, comparison
+- `home.js` the long home page: price strip, the six indexes side by side, market table, steps, calculator, comparison
 - `earn.js` the Earn page: lend, borrow, repay, and the open loans
 - `agents.js` the Agents page, `handoff.js` links that fill in a form
 - `make.js` the Make page: stock picker, shares, preview, and bundles people made
@@ -156,7 +172,8 @@ nor the bundles have an owner. The agent rebalances made bundles too, up to six 
 ## Earn
 
 `src/EarnVault.sol` is a lending pool (ERC-4626 for lenders). Bundle holders lock index tokens and borrow
-test dollars: up to 50% against Mag 7 (sold past 65%), 35% against Crypto Equities (sold past 50%).
+test dollars: up to 50% against Mag 7 (sold past 65%), 35% against Crypto Equities (sold past 50%). Those two were set
+when the pool was made and cannot change, so borrowing against the newer indexes needs a new pool.
 A tenth of interest and 3% of each forced sale build a reserve that takes losses before lenders.
 Nobody can withdraw that reserve, and the contract has no owner. The agent sells down unsafe loans on every pass.
 

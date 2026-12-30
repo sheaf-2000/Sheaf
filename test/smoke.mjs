@@ -20,13 +20,20 @@ let purse = await readWallet(pub, dep, user.address);
 assert.equal(purse.usd, parseUnits("10000", 6));
 console.log("faucet ok: 10,000 tUSD");
 
+const all = await Promise.all(dep.vaults.map((a) => readVault(pub, dep, a)));
+assert.deepEqual(all.map((v) => [v.symbol, v.components.map((c) => c.ticker).join(" ")]), [
+  ["sMAG7", "AAPL MSFT NVDA GOOGL AMZN META TSLA"], ["sCRYPTO", "COIN HOOD MSTR CRCL"], ["sCHIPS", "NVDA AVGO AMD TSM INTC QCOM MU"],
+  ["sBANKS", "JPM BAC WFC GS MS"], ["sENERGY", "XOM CVX COP SLB OXY"], ["sHEALTH", "LLY JNJ PFE UNH ABBV"],
+]);
+for (const v of all) assert.ok(Math.max(...v.components.map((c) => c.targetBps)) - Math.min(...v.components.map((c) => c.targetBps)) <= 4, `${v.symbol} is in equal shares`);
+console.log("six indexes, each with the right stocks in equal shares");
 for (const address of dep.vaults) {
   let v = await readVault(pub, dep, address, user.address);
-  await deposit(pub, wallet, dep, v, parseUnits("4000", 6), spreadBps);
+  await deposit(pub, wallet, dep, v, parseUnits("1500", 6), spreadBps);
   v = await readVault(pub, dep, address, user.address);
-  assert.ok(v.userValue > parseUnits("3980", 18) && v.userValue < parseUnits("4000", 18), "deposit value");
+  assert.ok(v.userValue > parseUnits("1492", 18) && v.userValue < parseUnits("1500", 18), "deposit value");
   for (const c of v.components) assert.ok(Math.abs(c.currentBps - c.targetBps) <= 2, "bought at target weights");
-  console.log(`${v.symbol}: deposited 4,000 -> holds $${(Number(v.userValue) / 1e18).toFixed(2)}, weights on target`);
+  console.log(`${v.symbol}: deposited 1,500 -> holds $${(Number(v.userValue) / 1e18).toFixed(2)}, weights on target`);
 
   // push the first component up 20% so the index drifts, then rebalance as a stranger
   const tokens = dep.stocks.map((s) => s.address);
@@ -44,7 +51,7 @@ for (const address of dep.vaults) {
   const before = (await readWallet(pub, dep, user.address)).usd;
   await redeem(pub, wallet, v, v.userShares / 2n, spreadBps);
   const got = (await readWallet(pub, dep, user.address)).usd - before;
-  assert.ok(got > parseUnits("1900", 6), "redeem pays out");
+  assert.ok(got > parseUnits("712", 6), "redeem pays out");
   console.log(`${v.symbol}: withdrew half -> ${(Number(got) / 1e6).toFixed(2)} tUSD`);
 }
 {
@@ -73,6 +80,7 @@ for (const address of dep.vaults) {
   await lend(pub, wallet, dep, parseUnits("1000", 6));
   let s = await load();
   assert.ok(s.earn.lent >= parseUnits("999.99", 6), "lent");
+  assert.deepEqual(s.earn.loans.map((l) => l.index), dep.vaults.slice(0, 2), "only the first two can be borrowed against");
   await borrow(pub, wallet, dep, s.vaults[0], s.vaults[0].userShares, parseUnits("950", 6));
   s = await load();
   assert.equal(s.vaults[0].userShares, 0n);

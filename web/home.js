@@ -4,15 +4,15 @@ import { state, esc, money, num, usd, pct, trimPct, signed, tone, ago, count, ad
 import { backtest, stats, lineChart, spark, tail } from "./charts.js";
 import { questions, faqHtml } from "./docs.js";
 import { logo } from "./logos.js";
-import { earnTeaser } from "./earn.js";
+import { earnTeaser, lendable } from "./earn.js";
 import { makeTeaser } from "./make.js";
 import { agentsTeaser } from "./agents.js";
-import { protectTeaser } from "./protect.js";
+import { protectTeaser, against } from "./protect.js";
 import { row, stock, name, vhref, shref, day, dayMove, past, picked, eventRows } from "./views.js";
 
 const E18 = 10n ** 18n;
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
-export const pickIndex = () => `<div class="seg sm" role="group" aria-label="Index">${state.vaults.map((v, i) =>
+export const pickIndex = () => `<div class="seg sm${state.vaults.length > 3 ? " many" : ""}" role="group" aria-label="Index">${state.vaults.map((v, i) =>
   `<button data-spec="${i}" aria-pressed="${v === picked()}">${esc(name(v))}</button>`).join("")}</div>`;
 const head = (h, p = "", right = "") => `<header class="sec-head"><div><h2>${h}</h2>${p ? `<p class="mute">${p}</p>` : ""}</div>${right}</header>`;
 
@@ -20,6 +20,35 @@ const head = (h, p = "", right = "") => `<header class="sec-head"><div><h2>${h}<
 export function strip() {
   const items = state.prices.map((s) => `<a href="${shref(s.ticker)}">${logo(s.ticker, "mini")}<b>${esc(s.ticker)}</b> ${money(s.price)} <span class="${tone(day(s.ticker))}">${signed(day(s.ticker))}</span></a>`).join("");
   return `<div class="strip" aria-label="Live prices"><div id="strip" style="animation-duration:${state.prices.length * 5}s">${items}<span aria-hidden="true" inert>${items}</span></div></div>`;
+}
+
+// ------------------------------------------------------ the ready-made indexes
+/** One card for each, with its stocks, its day and its year. */
+export function readyMade() {
+  const at = picked();
+  return `<section class="sec ready">${head(`${cap(count(state.vaults.length))} ready-made indexes`, "Equal shares of every stock inside. The same fee and the same rules for all of them.")}
+    <div class="picks">${state.vaults.map((x, i) => {
+      const y = past(x, "1y"), r = y && stats(y.nav).ret, d = dayMove(x);
+      return `<article class="card pick">
+        <button class="show" data-spec="${i}" aria-pressed="${x === at}" aria-label="Show ${esc(name(x))} above">${x.components.map((c) => logo(c.ticker)).join("")}</button>
+        <h3><a href="${vhref(x)}">${esc(name(x))}</a></h3>
+        <p class="mute">${x.components.map((c) => esc(c.ticker)).join(", ")}</p>
+        <dl class="pair">${row("Today", `<span class="${tone(d)}">${signed(d)}</span>`)}${row(`Past year<span class="hide-s">, simulated</span>`, `<span class="${tone(r)}">${signed(r, 1)}</span>`)}</dl>
+        ${y ? spark(y.nav, tone(r)) : ""}</article>`;
+    }).join("")}</div></section>${sideBySide()}`;
+}
+/** All of them over the same year, best first, with the picked one in gold. */
+function sideBySide() {
+  const at = picked(), all = state.vaults.map((x) => ({ x, b: past(x, "1y") }));
+  if (all.length < 3 || all.some(({ b }) => !b)) return "";
+  const n = Math.min(...all.map(({ b }) => b.nav.length)); // the same days for each
+  const rows = all.map(({ x, b }) => ({ x, nav: b.nav.slice(-n), ...stats(b.nav.slice(-n)), step: against(x)?.fit })).sort((a, b) => b.ret - a.ret);
+  return `<section class="sec">${head("Side by side", "The same year for each. Pick one to light it up.", pickIndex())}
+    <div class="card racing">${lineChart("side", all[0].b.dates.slice(-n), rows.map((r) => ({ name: name(r.x), values: r.nav, main: r.x === at })), "pct", `The past year, simulated: ${rows.map((r) => `${name(r.x)} ${signed(r.ret, 0)}`).join(", ")}`)}
+    <table class="race"><thead><tr><th>Index</th><th class="num">Past year</th><th class="num">Deepest fall</th><th class="num hide-s">Yearly swing</th><th class="num">In step<span class="hide-s"> with the Nasdaq 100</span></th></tr></thead><tbody>
+      ${rows.map((r) => `<tr class="${r.x === at ? "main" : ""}"><td><a href="${vhref(r.x)}"><b>${esc(name(r.x))}</b></a></td><td class="num ${tone(r.ret)}">${signed(r.ret, 1)}</td><td class="num">${signed(r.dd, 1)}</td><td class="num hide-s">${(r.vol * 100).toFixed(0)}%</td>
+        <td class="num"><span class="gauge hide-s"><i style="width:${Math.max(0, (r.step ?? 0) * 100).toFixed(0)}%"></i></span><span class="pcent">${r.step == null ? "–" : `${Math.max(0, r.step * 100).toFixed(0)}%`}</span></td></tr>`).join("")}</tbody></table>
+    <p class="mute by">In step is how closely its days follow the Nasdaq 100: 100% is move for move, 0% is no link. Simulated from real closing prices. The past does not predict the future.</p></div></section>`;
 }
 
 // ----------------------------------------------------------- the market table
@@ -125,8 +154,8 @@ function builtIn() {
   return `<section class="sec">${head("Built into the contract")}<ul class="built">${list.map(([b, t, d]) => `<li><b>${b}</b><strong>${t}</strong><span>${d}</span></li>`).join("")}</ul></section>`;
 }
 function compare() {
-  const rows = [["One purchase", "Yes", "One per stock", "Yes"], ["Yearly fee", "None", "None", "Usually"], ["Rebalancing", "Anyone, by rule", "You do it", "The fund does it"],
-    ["Take the stocks out", "Yes", "You hold them", "Rarely"], ["Borrow against it", "Yes", "Through a broker", "Through a broker"], ["Rules can change", "No", "Up to you", "Yes"], ["Real money today", "No, testnet", "Yes", "Yes"]];
+  const lent = lendable().length, rows = [["One purchase", "Yes", "One per stock", "Yes"], ["Yearly fee", "None", "None", "Usually"], ["Rebalancing", "Anyone, by rule", "You do it", "The fund does it"],
+    ["Take the stocks out", "Yes", "You hold them", "Rarely"], ["Borrow against it", lent && lent < state.vaults.length ? `On ${count(lent)} of ${count(state.vaults.length)}` : "Yes", "Through a broker", "Through a broker"], ["Rules can change", "No", "Up to you", "Yes"], ["Real money today", "No, testnet", "Yes", "Yes"]];
   return `<section class="sec">${head("Three ways to own a bundle")}<div class="card scroll"><table class="versus"><thead><tr><th></th><th>Sheaf</th><th>Buy each one</th><th>A typical fund</th></tr></thead><tbody>
     ${rows.map(([k, ...c]) => `<tr><th scope="row">${k}</th>${c.map((x) => `<td>${x}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section>`;
 }

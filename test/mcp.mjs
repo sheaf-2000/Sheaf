@@ -27,21 +27,22 @@ const said = (name, args, words) => assert.rejects(ask(name, args), words, `${na
 
 // reading
 const o = await ask("sheaf_overview");
-assert.equal(o.make_your_own.stocks_to_pick_from, 40);
+assert.equal(o.make_your_own.stocks_to_pick_from, 50);
 assert.deepEqual((await askOld("sheaf_overview")).fees, o.fees);
 const list = await ask("list_bundles");
-assert.deepEqual(list.by_sheaf.map((b) => b.symbol), ["sMAG7", "sCRYPTO"]);
+assert.deepEqual(list.by_sheaf.map((b) => b.symbol), ["sMAG7", "sCRYPTO", "sCHIPS", "sBANKS", "sENERGY", "sHEALTH"]);
+assert.equal((await ask("get_bundle", { symbol: "senergy" })).inside.length, 5);
 assert.ok(list.made_by_people.some((b) => b.symbol === "SMOKE" && b.made_by.startsWith("0x")));
 const mag = await ask("get_bundle", { symbol: "smag7" });
 assert.equal(mag.inside.length, 7);
 assert.ok(Math.abs(mag.inside.reduce((s, x) => s + x.now_percent, 0) - 100) < 0.2);
 assert.ok(Number.isFinite(mag.past.result_percent));
 assert.equal((await ask("get_bundle", { symbol: "smoke" })).inside.length, 20);
-assert.equal((await ask("list_stocks", { kind: "Chips" })).count, 5);
+assert.equal((await ask("list_stocks", { kind: "Chips" })).count, 7);
 assert.equal((await ask("list_stocks", { search: "cola" })).stocks[0].stock, "KO");
 const t = await ask("backtest_mix", { stocks: [{ stock: "nvda", percent: 40 }, { stock: "KO" }, { stock: "V" }], period: "6m" });
 assert.deepEqual(t.mix.map((m) => m.percent), [40, 30, 30]);
-assert.ok((await ask("get_earn")).limits[0].borrow_up_to_percent === 50);
+assert.deepEqual((await ask("get_earn")).limits.map((l) => [l.bundle, l.borrow_up_to_percent]), [["sMAG7", 50], ["sCRYPTO", 35]]);
 const w = await ask("get_wallet", { wallet: USER });
 assert.ok(w.bundles.some((b) => b.symbol === "SMOKE") && w.test_dollars > 0);
 assert.ok((await ask("get_activity", { limit: 5 })).events.length === 5);
@@ -66,6 +67,7 @@ await said("prepare_bundle", { name: "Over", symbol: "OVER", stocks: [{ stock: "
 await said("prepare_bundle", { name: "Few", symbol: "FEWW", stocks: [{ stock: "V" }, { stock: "GME" }], amount: 50 }, /GME is not listed/);
 await said("prepare_bundle", { name: "Small", symbol: "SMOL", stocks: [{ stock: "V" }, { stock: "MA" }], amount: 5 }, /at least 10/);
 await said("prepare_borrow", { symbol: "sCRYPTO", lock_tokens: 100, borrow_percent: 45 }, /most is 34%/);
+await said("prepare_borrow", { symbol: "sCHIPS", lock_tokens: 100, borrow_percent: 20 }, /only takes sMAG7 and sCRYPTO for now/);
 await said("prepare_repay", { symbol: "sMAG7" }, /wallet address/);
 await said("prepare_withdraw", { symbol: "sMAG7", percent: 50 }, /wallet address/);
 await said("get_wallet", { wallet: "0x123" }, /wallet address|Invalid/i);

@@ -189,7 +189,7 @@ export async function readEarn(pub, dep, vaults, user) {
     read("totalAssets"), read("totalDebt"), read("available"), read("reserve"), read("utilizationBps"), read("borrowRateBps"), read("lendRateBps"),
     read("openLoans", [0n, 50n]), ...vaults.map((v) => read("markets", [v.address])),
   ]);
-  const loans = vaults.map((v, i) => ({ index: v.address, maxBps: Number(markets[i][0]), safeBps: Number(markets[i][1]), locked: 0n, debt: 0n }));
+  const loans = vaults.map((v, i) => ({ index: v.address, maxBps: Number(markets[i][0]), safeBps: Number(markets[i][1]), locked: 0n, debt: 0n })).filter((l) => l.maxBps); // the pool takes only some indexes
   let shares = 0n, lent = 0n;
   if (user) {
     [shares] = await Promise.all([read("balanceOf", [user]), ...loans.map(async (l) => {

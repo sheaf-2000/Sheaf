@@ -29,10 +29,31 @@ contract Deploy is Script {
     uint256 constant MIN_SEED = 10e6; // the first dollars in a bundle someone makes: $10
     uint256 constant MAX_PRICE_AGE = 4 days; // covers a long weekend with markets closed
 
+    TestUSD usd;
+    PushOracle oracle;
+    TestExchange exchange;
+    address treasury;
+    address[] tokens;
+    address[] indexes;
+
+    /// @dev An index of the stocks at these places in the list, in equal shares. The last takes the crumbs.
+    function _even(string memory name, string memory symbol, uint8[] memory picks) internal {
+        uint256 n = picks.length;
+        address[] memory t = new address[](n);
+        uint16[] memory w = new uint16[](n);
+        for (uint256 i; i < n; i++) {
+            t[i] = tokens[picks[i]];
+            w[i] = uint16(i == n - 1 ? 10_000 - (10_000 / n) * (n - 1) : 10_000 / n);
+        }
+        indexes.push(
+            address(new IndexVault(name, symbol, IERC20(address(usd)), oracle, exchange, treasury, FEE_BPS, DRIFT_BPS, t, w))
+        );
+    }
+
     function run() external {
         require(block.chainid == 763373 || block.chainid == 31337, "testnet or local only");
 
-        Stock[40] memory s = [
+        Stock[50] memory s = [
             Stock("AAPL", "Apple", 250e18),
             Stock("MSFT", "Microsoft", 480e18),
             Stock("NVDA", "Nvidia", 180e18),
@@ -72,56 +93,61 @@ contract Deploy is Script {
             Stock("JNJ", "Johnson and Johnson", 260e18),
             Stock("PFE", "Pfizer", 27e18),
             Stock("XOM", "ExxonMobil", 161e18),
-            Stock("CVX", "Chevron", 213e18)
+            Stock("CVX", "Chevron", 213e18),
+            Stock("QCOM", "Qualcomm", 163e18),
+            Stock("MU", "Micron", 712e18),
+            Stock("WFC", "Wells Fargo", 79e18),
+            Stock("GS", "Goldman Sachs", 814e18),
+            Stock("MS", "Morgan Stanley", 167e18),
+            Stock("COP", "ConocoPhillips", 140e18),
+            Stock("SLB", "SLB", 48e18),
+            Stock("OXY", "Occidental", 53e18),
+            Stock("UNH", "UnitedHealth", 354e18),
+            Stock("ABBV", "AbbVie", 295e18)
         ];
 
         vm.startBroadcast();
         address deployer = msg.sender;
         address keeper = vm.envOr("KEEPER", deployer);
-        address treasury = vm.envOr("TREASURY", deployer);
+        treasury = vm.envOr("TREASURY", deployer);
 
-        TestUSD usd = new TestUSD();
-        PushOracle oracle = new PushOracle(keeper, MAX_PRICE_AGE);
-        TestExchange exchange = new TestExchange(usd, oracle);
+        usd = new TestUSD();
+        oracle = new PushOracle(keeper, MAX_PRICE_AGE);
+        exchange = new TestExchange(usd, oracle);
         usd.setExchange(address(exchange));
 
-        address[] memory tokens = new address[](s.length);
         uint256[] memory prices = new uint256[](s.length);
         for (uint256 i; i < s.length; i++) {
-            tokens[i] = address(
-                new TestStock(string.concat("Test ", s[i].name), string.concat("t", s[i].ticker), address(exchange))
+            tokens.push(
+                address(new TestStock(string.concat("Test ", s[i].name), string.concat("t", s[i].ticker), address(exchange)))
             );
             prices[i] = s[i].seedPrice;
         }
         oracle.setPrices(tokens, prices);
 
-        // Index 1: the seven largest US tech names, equal weight
-        address[] memory magTokens = new address[](7);
-        uint16[] memory magWeights = new uint16[](7);
-        for (uint256 i; i < 7; i++) {
-            magTokens[i] = tokens[i];
-            magWeights[i] = i == 6 ? 1432 : 1428;
-        }
-        IndexVault mag = new IndexVault(
-            "Sheaf Mag 7 Index", "sMAG7", IERC20(address(usd)), oracle, exchange, treasury, FEE_BPS, DRIFT_BPS, magTokens, magWeights
-        );
+        // Six indexes, each in equal shares.
+        uint8[] memory p = new uint8[](7);
+        for (uint8 i; i < 7; i++) p[i] = i;
+        _even("Sheaf Mag 7 Index", "sMAG7", p);
+        p = new uint8[](4);
+        (p[0], p[1], p[2], p[3]) = (7, 8, 9, 10);
+        _even("Sheaf Crypto Equities Index", "sCRYPTO", p);
+        p = new uint8[](7);
+        (p[0], p[1], p[2], p[3], p[4], p[5], p[6]) = (2, 11, 12, 13, 14, 40, 41);
+        _even("Sheaf Chips Index", "sCHIPS", p);
+        p = new uint8[](5);
+        (p[0], p[1], p[2], p[3], p[4]) = (23, 26, 42, 43, 44);
+        _even("Sheaf Banks Index", "sBANKS", p);
+        (p[0], p[1], p[2], p[3], p[4]) = (38, 39, 45, 46, 47);
+        _even("Sheaf Energy Index", "sENERGY", p);
+        (p[0], p[1], p[2], p[3], p[4]) = (35, 36, 37, 48, 49);
+        _even("Sheaf Health Index", "sHEALTH", p);
 
-        // Index 2: listed crypto companies, equal weight
-        address[] memory cTokens = new address[](4);
-        uint16[] memory cWeights = new uint16[](4);
-        for (uint256 i; i < 4; i++) {
-            cTokens[i] = tokens[7 + i];
-            cWeights[i] = 2500;
-        }
-        IndexVault crypto = new IndexVault(
-            "Sheaf Crypto Equities Index", "sCRYPTO", IERC20(address(usd)), oracle, exchange, treasury, FEE_BPS, DRIFT_BPS, cTokens, cWeights
-        );
-
-        // Lending against both. The crypto index moves more, so its limits are tighter.
+        // Lending against the first two. The crypto index moves more, so its limits are tighter.
         address[] memory ix = new address[](2);
         uint16[] memory borrowBps = new uint16[](2);
         uint16[] memory safetyBps = new uint16[](2);
-        (ix[0], ix[1]) = (address(mag), address(crypto));
+        (ix[0], ix[1]) = (indexes[0], indexes[1]);
         (borrowBps[0], borrowBps[1]) = (5000, 3500);
         (safetyBps[0], safetyBps[1]) = (6500, 5000);
         EarnVault earn = new EarnVault(IERC20(address(usd)), ix, borrowBps, safetyBps);
@@ -130,13 +156,18 @@ contract Deploy is Script {
         earn.deposit(8_000e6, deployer);
 
         // Where anyone makes their own. Real tickers and our own symbols are kept back.
-        string[] memory reserved = new string[](s.length + 4);
+        string[8] memory ours = ["SMAG7", "SCRYPTO", "SCHIPS", "SBANKS", "SENERGY", "SHEALTH", "SHEAF", "TUSD"];
+        string[] memory reserved = new string[](s.length + ours.length);
         for (uint256 i; i < s.length; i++) reserved[i] = s[i].ticker;
-        (reserved[s.length], reserved[s.length + 1], reserved[s.length + 2], reserved[s.length + 3]) = ("SMAG7", "SCRYPTO", "SHEAF", "TUSD");
+        for (uint256 i; i < ours.length; i++) reserved[s.length + i] = ours[i];
         BundleFactory factory = new BundleFactory(IERC20(address(usd)), oracle, exchange, MIN_SEED, FEE_BPS, DRIFT_BPS, tokens, reserved);
         vm.stopBroadcast();
 
         // ---- write the address book the web app and the agent read ----
+        string memory vaultsJson = "";
+        for (uint256 i; i < indexes.length; i++) {
+            vaultsJson = string.concat(vaultsJson, i == 0 ? '"' : ',"', vm.toString(indexes[i]), '"');
+        }
         string memory stocksJson = "";
         for (uint256 i; i < s.length; i++) {
             stocksJson = string.concat(
@@ -153,8 +184,7 @@ contract Deploy is Script {
             '","exchange":"', vm.toString(address(exchange)),
             '","earn":"', vm.toString(address(earn)),
             '","factory":"', vm.toString(address(factory)),
-            '","vaults":["', vm.toString(address(mag)), '","', vm.toString(address(crypto)),
-            '"],"stocks":[', stocksJson, "]}"
+            '","vaults":[', vaultsJson, '],"stocks":[', stocksJson, "]}"
         );
         string memory path = string.concat("web/deployments.", vm.toString(block.chainid), ".json");
         vm.writeFile(path, json);
@@ -162,8 +192,7 @@ contract Deploy is Script {
         console2.log("tUSD      ", address(usd));
         console2.log("Oracle    ", address(oracle));
         console2.log("Exchange  ", address(exchange));
-        console2.log("sMAG7     ", address(mag));
-        console2.log("sCRYPTO   ", address(crypto));
+        console2.log("Indexes   ", indexes.length);
         console2.log("Wrote", path);
     }
 }

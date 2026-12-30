@@ -1,14 +1,18 @@
 // The Earn page: lend test dollars, or borrow them against a bundle without selling it.
 import { formatUnits } from "./vendor.js";
 import { lend, unlend, borrow, repay, liquidate } from "./lib.js";
-import { state, $, esc, num, usd, pct, trimPct, short, parseAmount, toast } from "./core.js";
+import { state, $, esc, num, usd, pct, trimPct, short, listed, parseAmount, toast } from "./core.js";
 import { row, name, vhref, picked } from "./views.js";
 import { faqHtml } from "./docs.js";
 
 const E18 = 10n ** 18n, E12 = 10n ** 12n;
+/** Indexes the pool lends against. The one on show is the one picked elsewhere on the site, if it takes that. */
+export const lendable = () => state.vaults.filter((v) => state.earn?.loans.some((l) => l.index === v.address));
+export const lentNames = () => listed(lendable().map((v) => esc(name(v)))) || "some of our own indexes";
+const chosen = () => (lendable().includes(picked()) ? picked() : lendable()[0]);
 const L = () => (state.ui.lend ??= { tab: "in", amount: "", all: false });
 const B = () => {
-  const b = (state.ui.loan ??= { tab: "out", pct: 30 }), at = picked().address;
+  const b = (state.ui.loan ??= { tab: "out", pct: 30 }), at = chosen().address;
   return b.of === at ? b : Object.assign(b, { of: at, lock: "", lockAll: false, amount: "", all: false }); // a fresh form for each bundle
 };
 const n6 = (x) => Number(x) / 1e6;
@@ -20,7 +24,7 @@ const room = (at, safeBps) => Math.max(0, 1 - at / (safeBps / 100));
 
 /** The loan as it stands, and as it would be with what is typed in. */
 function plan() {
-  const v = picked(), l = state.earn.loans.find((x) => x.index === v.address), b = B();
+  const v = chosen(), l = state.earn.loans.find((x) => x.index === v.address), b = B();
   const add = b.tab !== "out" ? 0n : b.lockAll ? v.userShares : parseAmount(b.lock, 18) ?? 0n;
   const now = share(l.debt, worth(v, l.locked));
   const top = l.maxBps / 100 - 1, value = worth(v, l.locked + add);
@@ -67,7 +71,7 @@ function lendCard() {
 }
 function loanCard() {
   const p = plan(), { v, l } = p, b = B(), out = b.tab === "out";
-  const pick = `<div class="seg sm" role="group" aria-label="Bundle">${state.vaults.map((x, i) => `<button data-spec="${i}" aria-pressed="${x === v}">${esc(name(x))}</button>`).join("")}</div>`;
+  const pick = `<div class="seg sm" role="group" aria-label="Bundle">${lendable().map((x) => `<button data-spec="${state.vaults.indexOf(x)}" aria-pressed="${x === v}">${esc(name(x))}</button>`).join("")}</div>`;
   let body;
   if (out) body = `${field("lock-amt", b.lock, esc(v.symbol), "Bundle tokens to lock")}
       ${state.user ? `<button type="button" class="have" data-earn="lock-max">${num(v.userShares, 18, 2)} ${esc(v.symbol)} to lock</button>${v.userShares || l.locked ? "" : `<p class="mute"><a href="${vhref(v)}">Get ${esc(v.symbol)} first</a></p>`}` : ""}
@@ -101,6 +105,7 @@ function loansCard() {
     }).join("")}</tbody></table>` : `<div class="empty">No loans yet.</div>`}</section>`;
 }
 const QA = () => [
+  ["Which indexes can I borrow against?", `${lentNames()}, for now. The pool’s rules were fixed when it was made, so newer indexes need a new pool.`],
   ["Where does the interest come from?", "Borrowers pay it. A tenth goes to a reserve that covers losses first, and lenders get the rest."],
   ["What happens if my bundle falls?", "Past its safety limit, anyone can sell part of it to repay about half your loan. That costs you 5% of what is sold, plus the bundle’s usual exit cost. If it falls very far, all of it is sold and you get what is left."],
   ["Can lenders lose money?", "Yes. If prices crash faster than loans can be sold, the reserve pays first and lenders share the rest of the loss."],
@@ -145,7 +150,7 @@ export function earnInput(el) {
   $("#loan-out").innerHTML = loanOut();
 }
 export function earnClick(what, el, act, render) {
-  const e = state.earn, v = picked(), l = e.loans.find((x) => x.index === v.address), { pub, wallet, dep } = state;
+  const e = state.earn, v = chosen(), l = e.loans.find((x) => x.index === v.address), { pub, wallet, dep } = state;
   const [kind, tab] = what.split(":");
   if (tab) { Object.assign(kind === "lend" ? L() : B(), { tab, amount: "", all: false }); return render(); }
   if (what === "lend-max") {

@@ -2,18 +2,18 @@
 import { quoteDeposit, quoteRedeem, quoteInKind } from "./lib.js";
 import {
   state, chain, esc, money, num, usd, pct, trimPct, short, title, signed, tone, ago, dayOf,
-  TOKEN, addrLink, txLink, parseAmount, marketOpen, closes, change, bySymbol, everyVault,
+  TOKEN, listed, addrLink, txLink, parseAmount, marketOpen, closes, change, bySymbol, everyVault,
 } from "./core.js";
-import { backtest, stats, lineChart, spark, tail, RANGES, rangeLabel } from "./charts.js";
+import { backtest, stats, lineChart, tail, RANGES, rangeLabel } from "./charts.js";
 import { docsView } from "./docs.js";
 import { logo } from "./logos.js";
-import { earnView, earnHeld, earnNet } from "./earn.js";
+import { earnView, earnHeld, earnNet, lendable } from "./earn.js";
 import { makeView } from "./make.js";
 import { agentsView } from "./agents.js";
 import { protectView, protectTeaser } from "./protect.js";
 import { aroundTheClock, carried, months, thousand, besideNasdaq } from "./deeper.js";
 import { nadoWarning, nadoBundle, nadoStock, nadoAll } from "./nado.js";
-import { strip, marketTable, facts, homeMore, indexMore, pickIndex } from "./home.js";
+import { strip, marketTable, facts, readyMade, homeMore, indexMore, pickIndex } from "./home.js";
 
 const E18 = 10n ** 18n;
 export const vhref = (v) => `#/i/${encodeURIComponent(v.symbol)}`;
@@ -90,19 +90,7 @@ function homeView() {
       </div>
       <button class="quiet" data-loose aria-pressed="${!!loose}">${loose ? "Tie it back up" : "Untie the bundle"}</button>
     </section>
-    ${strip()}
-    <section class="picks" aria-label="Indexes">
-      ${state.vaults.map((x, i) => {
-        const y = past(x, "1y"), r = y && stats(y.nav).ret, d = dayMove(x);
-        return `<article class="card pick">
-          <button class="show" data-spec="${i}" aria-pressed="${x === v}" aria-label="Show ${esc(name(x))} above">${x.components.map((c) => logo(c.ticker)).join("")}</button>
-          <h2><a href="${vhref(x)}">${esc(name(x))}</a></h2>
-          <p class="mute">${x.components.map((c) => esc(c.ticker)).join(", ")}</p>
-          <dl class="pair">${row("Today", `<span class="${tone(d)}">${signed(d)}</span>`)}${row("Past year, simulated", `<span class="${tone(r)}">${signed(r, 1)}</span>`)}</dl>
-          ${y ? spark(y.nav, tone(r)) : ""}
-        </article>`;
-      }).join("")}
-    </section>${homeMore()}`;
+    ${strip()}${readyMade()}${homeMore()}`;
 }
 
 // -------------------------------------------------------------------- index
@@ -158,7 +146,7 @@ function couponHtml(v) {
         : `<button type="button" class="btn wide" data-do="connect">Connect wallet</button>`}
       <p class="msg ${f.err ? "err" : ""}" id="msg" role="alert">${esc(f.msg)}</p>
       ${dep && state.user && have?.usd === 0n ? `<p class="mute"><a href="#/portfolio">Get test dollars first</a></p>` : ""}
-      ${state.earn && !v.maker && v.userShares ? `<p class="mute"><a href="#/earn">Borrow against it without selling</a></p>` : ""}
+      ${v.userShares && lendable().includes(v) ? `<p class="mute"><a href="#/earn">Borrow against it without selling</a></p>` : ""}
     </form>
   </aside>`;
 }
@@ -232,7 +220,7 @@ function stockView(r) {
 // ---------------------------------------------------------------- portfolio
 function portfolioView() {
   if (!state.user) return `<div class="page-head"><h1>Your portfolio</h1><p class="lede">Connect to see your bundles and get test dollars.</p><p><button class="btn" data-do="connect">Connect wallet</button></p></div>
-    <ol class="steps card"><li><b>Connect</b><span>It adds Ink Sepolia for you.</span></li><li><b>Get test ETH</b><span>For gas, from the <a href="https://inkonchain.com/faucet" target="_blank" rel="noopener">Ink faucet</a>.</span></li><li><b>Get 10,000 test dollars</b><span>Free, right here.</span></li><li><b>Pick a bundle</b><span>${state.vaults.map((v) => `<a href="${vhref(v)}">${esc(name(v))}</a>`).join(" or ")}.</span></li></ol>`;
+    <ol class="steps card"><li><b>Connect</b><span>It adds Ink Sepolia for you.</span></li><li><b>Get test ETH</b><span>For gas, from the <a href="https://inkonchain.com/faucet" target="_blank" rel="noopener">Ink faucet</a>.</span></li><li><b>Get 10,000 test dollars</b><span>Free, right here.</span></li><li><b>Pick a bundle</b><span>${listed(state.vaults.map((v) => `<a href="${vhref(v)}">${esc(name(v))}</a>`), "or")}.</span></li></ol>`;
   const p = state.purse, held = everyVault().filter((v) => v.userShares > 0n);
   const wait = p && p.nextDripAt > Date.now() / 1000;
   const priceOf = Object.fromEntries(state.prices.map((s) => [s.address.toLowerCase(), s.price]));
@@ -293,6 +281,7 @@ function proofView() {
     <section class="card"><h2>$SHEAF</h2><p class="whole"><a href="${TOKEN.url}" target="_blank" rel="noopener">${TOKEN.address}</a><button class="copy" data-copy="${TOKEN.address}">Copy</button></p><dl class="terms">
       ${row("Network", "Ink mainnet")}
       ${row("What it is", "The project’s token. Not an index, and it holds no stocks.")}
+      ${row("Where it trades", `<a href="${TOKEN.buy}" target="_blank" rel="noopener">Hookit</a>`)}
       ${row("Needed to use Sheaf", "No. The vaults work without it.")}
       ${row("Other SHEAF tokens", "Not ours")}
       ${row("To be sure", "Match the whole address")}

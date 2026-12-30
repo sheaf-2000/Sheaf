@@ -43,7 +43,7 @@ async function nado() {
   const { CHAINS, readPrices } = await import("../web/lib.js");
   const dep = JSON.parse(await readFile(join(ROOT, "deployments.31337.json"), "utf8"));
   const list = await readPrices(createPublicClient({ chain: CHAINS[31337], transport: http() }), dep);
-  const spot = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA"], listed = [...spot, "AMD", "AVGO", "INTC", "MSTR", "CRCL", "LLY", "ORCL"];
+  const spot = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA"], listed = [...spot, "AMD", "AVGO", "INTC", "MSTR", "CRCL", "LLY", "ORCL", "MU"];
   const stocks = Object.fromEntries(list.filter((s) => listed.includes(s.ticker)).map((s, i) => {
     const price = Number(formatUnits(s.price, 18)) * (1 + [0.031, 0.012, -0.004, 0.018, 0.034, -0.026, 0.021][i % 7]);
     return [s.ticker, { price, traded: 41250.4 * (i + 1), open: 131214 + i * 9000, spot: spot.includes(s.ticker) ? { bid: price * 1.001, ask: price * 1.003 } : null }];

@@ -116,7 +116,7 @@ function uses() {
   const e = state.earn, loan = e?.loans?.[0], v = state.vaults[0], wait = `<span class="mute">Reading…</span>`;
   const cards = [
     ["Build a theme", "Make a bundle of everyday brands, equal shares, $100.", b ? `${logos(brands)}${spark(b.nav, tone(made))}<p><b class="${tone(made)}">${signed(made, 1)}</b> past year, simulated</p>` : wait],
-    ["Compare", "Which had the better year, Mag 7 or Crypto?", years.length ? `<ul class="split two-up">${years.map((y) => `<li><b>${esc(y.n)}</b><i><u class="${tone(y.r)}" style="width:${((Math.abs(y.r) / most) * 100).toFixed(1)}%"></u></i><span class="${tone(y.r)}">${signed(y.r, 1)}</span></li>`).join("")}</ul>` : wait],
+    ["Compare", "Which of Sheaf’s indexes had the best year?", years.length ? `<ul class="split two-up">${years.sort((a, b) => b.r - a.r).slice(0, 3).map((y) => `<li><b>${esc(y.n)}</b><i><u class="${tone(y.r)}" style="width:${((Math.abs(y.r) / most) * 100).toFixed(1)}%"></u></i><span class="${tone(y.r)}">${signed(y.r, 1)}</span></li>`).join("")}</ul>` : wait],
     ["Catch the day", "What moved most today, and do I hold any of it?", movers.length ? `<ul class="checks">${movers.map((m) => `<li>${logo(m.t, "mini")}<span>${esc(m.t)}</span><b class="${tone(m.d)}">${signed(m.d)}</b></li>`).join("")}</ul>` : wait],
     ["Use idle dollars", "Lend $250 if the rate is above 3%. If not, tell me.", e ? `<p class="big">${pct(e.lendBps, 2)}</p><p>what lenders earn a year, right now</p>` : wait],
     ["Watch a loan", "How far can prices fall before my loan is sold?", loan ? `<div class="meter near"><i style="width:${loan.maxBps / 100}%"></i><em class="end-mark" style="left:${loan.safeBps / 100}%"></em></div><div class="scale"><span>Borrow up to ${pct(loan.maxBps, 0)}</span><span>Sold past ${pct(loan.safeBps, 0)}</span></div>` : wait],
@@ -129,8 +129,8 @@ function uses() {
 const someone = () => state.user ?? state.vaults.find((v) => v.maker)?.maker ?? state.dep.vaults[0];
 const TOOLS = [
   ["sheaf_overview", "What Sheaf is", "Fees, limits and how much is in it."],
-  ["list_bundles", "List bundles", "Sheaf’s own two, then the ones people made.", { limit: 5 }],
-  ["get_bundle", "Look inside one", "What it holds, its price and how it did.", { symbol: "sCRYPTO" }],
+  ["list_bundles", "List bundles", "Sheaf’s own, then the ones people made.", { limit: 5 }],
+  ["get_bundle", "Look inside one", "What it holds, its price and how it did.", { symbol: "sCHIPS" }],
   ["list_stocks", "Find a stock", "Search by name, ticker or kind.", { kind: "Energy" }],
   ["backtest_mix", "Test a mix", "Any 2 to 20 stocks, on real past prices.", { stocks: [{ stock: "KO" }, { stock: "PFE" }, { stock: "XOM" }], period: "6m" }],
   ["compare_with_nado", "Compare with Nado", "Our prices beside Ink’s 24/7 exchange.", { symbol: "sMAG7" }],
