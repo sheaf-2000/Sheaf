@@ -25,6 +25,7 @@ export const state = {
   launch: null,   // unix time the contracts were deployed
   made: null,     // bundles people made: { total, count, list }
   earn: null,     // the lending pool and this user's place in it
+  earnBefore: [], // earlier pools this user still has something in
   asked: null,    // what a link filled in: { hash, what, spot }
   activity: null, // { events, older, loading }
   form: blankForm(),

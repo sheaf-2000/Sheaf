@@ -296,7 +296,7 @@ contract EarnVaultTest is EarnBase {
 /// Random users doing random things while prices move and time passes.
 contract Handler is Test {
     EarnVault earn;
-    IndexVault[2] ix;
+    IndexVault[] ix;
     TestUSD usd;
     PushOracle oracle;
     address keeper;
@@ -305,8 +305,8 @@ contract Handler is Test {
     uint256 public lost;
     uint256 public liquidations;
 
-    constructor(EarnVault e, IndexVault a, IndexVault b, TestUSD u, PushOracle o, address k, address[] memory t, address[3] memory w) {
-        (earn, ix[0], ix[1], usd, oracle, keeper, tokens, who) = (e, a, b, u, o, k, t, w);
+    constructor(EarnVault e, IndexVault[] memory v, TestUSD u, PushOracle o, address k, address[] memory t, address[3] memory w) {
+        (earn, ix, usd, oracle, keeper, tokens, who) = (e, v, u, o, k, t, w);
     }
 
     function lend(uint256 w, uint256 amt) external {
@@ -327,7 +327,7 @@ contract Handler is Test {
 
     function borrow(uint256 w, uint256 i, uint256 amt, uint256 ltv) external {
         address u = who[w % 3];
-        IndexVault v = ix[i % 2];
+        IndexVault v = ix[i % ix.length];
         amt = bound(amt, 0, usd.balanceOf(u) / 4);
         if (amt < 50e6) return;
         vm.startPrank(u);
@@ -342,7 +342,7 @@ contract Handler is Test {
 
     function repay(uint256 w, uint256 i, uint256 amt, bool all) external {
         address u = who[w % 3];
-        address v = address(ix[i % 2]);
+        address v = address(ix[i % ix.length]);
         uint256 debt = earn.debtOf(u, v);
         if (debt == 0) return;
         vm.prank(u);
@@ -351,10 +351,10 @@ contract Handler is Test {
 
     function move(uint256 a, uint256 b, uint256 dt) external {
         vm.warp(block.timestamp + bound(dt, 1, 3 days));
-        uint256[] memory p = new uint256[](2);
-        for (uint256 i; i < 2; i++) {
+        uint256[] memory p = new uint256[](tokens.length);
+        for (uint256 i; i < p.length; i++) {
             (uint192 cur,) = oracle.entries(tokens[i]);
-            p[i] = uint256(cur) * bound(i == 0 ? a : b, 60, 145) / 100;
+            p[i] = uint256(cur) * bound(uint256(keccak256(abi.encode(a, b, i))), 60, 145) / 100;
             p[i] = bound(p[i], 1e18, 10_000e18);
         }
         vm.prank(keeper);
@@ -362,7 +362,7 @@ contract Handler is Test {
     }
 
     function liquidate() external {
-        EarnVault.LoanView[] memory all = earn.openLoans(0, 10);
+        EarnVault.LoanView[] memory all = earn.openLoans(0, 30);
         for (uint256 i; i < all.length; i++) {
             for (uint256 k; k < 6 && earn.canLiquidate(all[i].user, all[i].index); k++) {
                 earn.liquidate(all[i].user, all[i].index); // must never revert for an unsafe loan
@@ -376,11 +376,16 @@ contract Handler is Test {
 contract EarnInvariants is EarnBase {
     Handler h;
 
-    function setUp() public override {
+    function _list() internal view virtual returns (IndexVault[] memory v) {
+        v = new IndexVault[](2);
+        (v[0], v[1]) = (mag, cry);
+    }
+
+    function setUp() public virtual override {
         super.setUp();
         fund(bob, 1_000_000e6);
         lend(100_000e6);
-        h = new Handler(earn, mag, cry, usd, oracle, keeper, tokens, [lender, alice, bob]);
+        h = new Handler(earn, _list(), usd, oracle, keeper, tokens, [lender, alice, bob]);
         targetContract(address(h));
     }
 
@@ -403,14 +408,15 @@ contract EarnInvariants is EarnBase {
     /// forge-config: default.invariant.fail-on-revert = true
     function invariant_books() public view {
         address[3] memory who = [lender, alice, bob];
+        IndexVault[] memory all = _list();
         uint256 scaled;
         uint256 debts;
         uint256 worth;
         uint256 count;
         for (uint256 i; i < 3; i++) {
             worth += earn.convertToAssets(earn.balanceOf(who[i]));
-            for (uint256 j; j < 2; j++) {
-                address v = j == 0 ? address(mag) : address(cry);
+            for (uint256 j; j < all.length; j++) {
+                address v = address(all[j]);
                 (, uint128 sc) = earn.loans(who[i], v);
                 scaled += sc;
                 debts += earn.debtOf(who[i], v);
@@ -418,13 +424,13 @@ contract EarnInvariants is EarnBase {
             }
         }
         assertEq(scaled, earn.totalScaled(), "loans add up");
-        assertApproxEqAbs(debts, earn.totalDebt(), 6, "debts add up");
+        assertApproxEqAbs(debts, earn.totalDebt(), 3 * all.length, "debts add up");
         assertEq(count, earn.loanCount(), "open list matches");
         assertLe(worth, earn.totalAssets(), "never promises more than it has");
         assertLe(earn.available(), usd.balanceOf(address(earn)), "cash is there");
         // every index token locked by someone is still here
-        for (uint256 j; j < 2; j++) {
-            IndexVault v = j == 0 ? mag : cry;
+        for (uint256 j; j < all.length; j++) {
+            IndexVault v = all[j];
             uint256 sum;
             for (uint256 i; i < 3; i++) {
                 (uint128 lk,) = earn.loans(who[i], address(v));
@@ -432,5 +438,186 @@ contract EarnInvariants is EarnBase {
             }
             assertGe(v.balanceOf(address(earn)), sum, "locked tokens are here");
         }
+    }
+}
+
+/// The pool that is live: six indexes, each with its own limits and stocks nobody else holds here,
+/// so one can crash while the others stand still.
+abstract contract SixIndexes is EarnBase {
+    IndexVault[] six;
+    //                       Mag 7         Crypto Chips Banks Energy Health
+    uint16[6] most = [uint16(5000), 3500, 4000, 5000, 5000, 5500];
+    uint16[6] safe = [uint16(6500), 5000, 5500, 6500, 6500, 7000];
+    // each one's sharpest fall over five trading days or fewer, 30 Dec 2025 to 29 Dec 2026, in basis points
+    uint16[6] week = [uint16(1090), 2630, 2390, 1070, 1090, 800];
+
+    function setUp() public virtual override {
+        super.setUp();
+        delete tokens;
+        for (uint256 i; i < 12; i++) tokens.push(address(new TestStock("S", "S", address(ex))));
+        _all(1e18);
+        uint16[] memory w = new uint16[](2);
+        w[0] = w[1] = 5000;
+        address[] memory ix = new address[](6);
+        uint16[] memory b = new uint16[](6);
+        uint16[] memory s = new uint16[](6);
+        for (uint256 i; i < 6; i++) {
+            address[] memory pair = new address[](2);
+            (pair[0], pair[1]) = (tokens[2 * i], tokens[2 * i + 1]);
+            six.push(new IndexVault("Six", "SIX", IERC20(address(usd)), oracle, ex, address(1), 10, 50, pair, w));
+            (ix[i], b[i], s[i]) = (address(six[i]), most[i], safe[i]);
+        }
+        earn = new EarnVault(IERC20(address(usd)), ix, b, s);
+        address[3] memory who = [lender, alice, bob];
+        for (uint256 i; i < 3; i++) {
+            fund(who[i], 1_000_000e6);
+            vm.startPrank(who[i]);
+            usd.approve(address(earn), type(uint256).max);
+            for (uint256 j; j < 6; j++) {
+                usd.approve(address(six[j]), type(uint256).max);
+                six[j].approve(address(earn), type(uint256).max);
+            }
+            vm.stopPrank();
+        }
+    }
+
+    function _set(uint256 i, uint256 scale) internal {
+        address[] memory t = new address[](2);
+        uint256[] memory p = new uint256[](2);
+        (t[0], t[1], p[0], p[1]) = (tokens[2 * i], tokens[2 * i + 1], 100 * scale, 50 * scale);
+        vm.prank(keeper);
+        oracle.setPrices(t, p);
+    }
+
+    function _all(uint256 scale) internal {
+        for (uint256 i; i < 6; i++) _set(i, scale);
+    }
+
+    /// alice puts $10,000 in index `i` and borrows `bps` of its value
+    function _loan(uint256 i, uint256 bps) internal returns (uint256 out) {
+        vm.startPrank(alice);
+        uint256 s = six[i].deposit(10_000e6, 0);
+        out = s * six[i].sharePrice() / 1e30 * bps / 10_000;
+        earn.borrow(address(six[i]), s, out);
+        vm.stopPrank();
+    }
+
+    function _debt(uint256 i) internal view returns (uint256) {
+        return earn.debtOf(alice, address(six[i]));
+    }
+
+    function _unsafe(uint256 i) internal view returns (bool) {
+        return earn.canLiquidate(alice, address(six[i]));
+    }
+}
+
+contract EarnSixTest is SixIndexes {
+    function test_everyIndex_hasItsOwnLimit() public {
+        lend(100_000e6);
+        assertEq(earn.indexes().length, 6);
+        for (uint256 i; i < 6; i++) {
+            vm.startPrank(alice);
+            uint256 s = six[i].deposit(10_000e6, 0);
+            uint256 worth = s * six[i].sharePrice() / 1e30;
+            vm.expectRevert(EarnVault.OverLimit.selector);
+            earn.borrow(address(six[i]), s, worth * (most[i] + 5) / 10_000);
+            earn.borrow(address(six[i]), s, worth * most[i] / 10_000 - 1);
+            vm.expectRevert(EarnVault.OverLimit.selector);
+            earn.borrow(address(six[i]), 0, 10e6); // nothing more on top, whatever is locked elsewhere
+            vm.stopPrank();
+        }
+        assertEq(earn.loanCount(), 6);
+    }
+
+    /// The rule the limits were set by.
+    function test_atTheLimit_eachSurvivesItsOwnWorstWeek() public {
+        lend(100_000e6);
+        for (uint256 i; i < 6; i++) _loan(i, most[i] - 1);
+        vm.warp(block.timestamp + 3 days);
+        for (uint256 i; i < 6; i++) {
+            _set(i, 1e18 * (10_000 - uint256(week[i])) / 10_000);
+            assertFalse(_unsafe(i), "worst week at the limit is not a sale");
+            _set(i, 1e18 * uint256(most[i]) / safe[i] * 99 / 100);
+            assertTrue(_unsafe(i), "past the line it is");
+        }
+    }
+
+    function test_oneCrash_leavesTheOtherFiveAlone() public {
+        lend(100_000e6);
+        for (uint256 i; i < 6; i++) _loan(i, most[i] - 1);
+        for (uint256 c; c < 6; c++) {
+            uint256[6] memory was;
+            for (uint256 i; i < 6; i++) was[i] = _debt(i);
+            uint256 assets = earn.totalAssets();
+            _set(c, 1e18 * uint256(most[c]) / safe[c] * 92 / 100);
+            for (uint256 i; i < 6; i++) assertEq(_unsafe(i), i == c, "only the one that fell");
+            vm.prank(bot);
+            earn.liquidate(alice, address(six[c]));
+            assertFalse(_unsafe(c));
+            for (uint256 i; i < 6; i++) {
+                if (i == c) assertLt(_debt(i), was[i] * 6 / 10);
+                else assertEq(_debt(i), was[i], "untouched");
+            }
+            assertGe(earn.totalAssets() + 3, assets, "lenders whole");
+            vm.prank(alice); // out of the way, so the next one is alone again
+            earn.repay(address(six[c]), type(uint256).max, type(uint256).max);
+            _set(c, 1e18);
+            _loan(c, most[c] - 1);
+        }
+    }
+
+    /// Every loan at its limit, and everything falls 30% at once before anyone can act.
+    function test_everythingFallsAtOnce_lendersLoseNothing() public {
+        lend(60_000e6);
+        for (uint256 i; i < 6; i++) _loan(i, most[i] - 1);
+        uint256 assets = earn.totalAssets();
+        _all(0.7e18);
+        uint256 sold;
+        for (uint256 i; i < 6; i++) {
+            while (_unsafe(i)) {
+                vm.prank(bot);
+                earn.liquidate(alice, address(six[i]));
+                sold++;
+            }
+        }
+        assertGe(sold, 5);
+        assertGe(earn.totalAssets() + 6, assets, "lenders whole");
+        assertGt(earn.reserve(), 0);
+        assertGt(usd.balanceOf(bot), 0);
+    }
+
+    /// Any of the six, any loan, any fall: always sellable, always ends safe or closed, and lenders are
+    /// whole unless the loan was worth more than its collateral when it was sold.
+    function testFuzz_anyIndex_anyFall(uint256 i, uint256 bps, uint256 px, uint256 wait) public {
+        i = bound(i, 0, 5);
+        bps = bound(bps, 1000, most[i] - 1);
+        px = bound(px, 0.05e18, 1.2e18);
+        lend(50_000e6);
+        _loan(i, bps);
+        vm.warp(block.timestamp + bound(wait, 0, 30 days));
+        _all(1e18);
+        _set(i, px);
+        uint256 at = earn.loanToValueBps(alice, address(six[i]));
+        uint256 assets = earn.totalAssets();
+        assertEq(_unsafe(i), at > safe[i]);
+        for (uint256 k; k < 8 && _unsafe(i); k++) {
+            vm.prank(bot);
+            earn.liquidate(alice, address(six[i]));
+        }
+        assertFalse(_unsafe(i), "ends safe or closed");
+        if (at < 9_300) assertGe(earn.totalAssets() + 8, assets, "lenders whole");
+    }
+}
+
+contract EarnSixInvariants is SixIndexes, EarnInvariants {
+    function _list() internal view override returns (IndexVault[] memory) {
+        return six;
+    }
+
+    function setUp() public override(SixIndexes, EarnInvariants) {
+        SixIndexes.setUp();
+        lend(100_000e6);
+        h = new Handler(earn, six, usd, oracle, keeper, tokens, [lender, alice, bob]);
+        targetContract(address(h));
     }
 }

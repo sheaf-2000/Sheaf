@@ -69,6 +69,7 @@ main.wrap{flex:1;padding-bottom:80px;outline:none}
 .seg button:hover{color:var(--ink)}
 .seg [aria-selected=true],.seg [aria-pressed=true]{background:var(--pick);color:var(--ink);box-shadow:0 1px 4px #0000001f}
 .seg.sm button{min-height:32px;padding:0 12px;font-size:.8rem}
+.seg.six{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px;border-radius:24px}.seg.six button{min-height:36px;padding:0 4px;border-radius:20px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:20px}
 .chips button{border:0;border-radius:99px;padding:9px 16px;background:none;color:var(--mute);font:inherit;font-size:.9rem;cursor:pointer}
 .chips [aria-pressed=true]{background:var(--soft);color:var(--ink)}
@@ -397,3 +398,10 @@ h3{margin:0;font-weight:400;font-size:1.15rem;letter-spacing:-.02em}
 }
 @media (max-width:700px){.terms div{gap:14px}}
 @media (max-width:359px){.ca .live{display:none}}
+/* ---- what each index allows */
+.limits th:last-child,.limits td:last-child{width:auto}.limits td b{font-weight:600}.limits td a b{font-weight:500}
+.roomy{position:relative;display:block;width:clamp(90px,15vw,200px);height:8px;margin-left:14px}.roomy i,.roomy u{position:absolute;left:0;top:0;height:100%;border-radius:9px}.roomy i{background:color-mix(in srgb,var(--mute) 26%,transparent)}.roomy u{background:var(--gold)}
+.before .terms dd{display:flex;align-items:center;justify-content:flex-end;gap:14px;flex-wrap:wrap}.before{margin-bottom:16px}
+.before .terms div{align-items:center}
+.duo.even{align-items:stretch}.duo.even .side{grid-template-rows:auto minmax(0,1fr)}.duo.even .curve{display:flex;flex-direction:column}.duo.even .plot2{flex:1 1 122px;height:auto}.duo.even .plot2 svg{position:absolute;inset:0}.duo.even .curve .scale{margin-bottom:0}
+@media (max-width:900px){.duo.even .side{display:contents}.duo.even .curve{order:3}.duo.even .plot2{flex:0 0 210px;height:210px}}

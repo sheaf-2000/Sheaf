@@ -1,6 +1,6 @@
 // Sheaf: start-up, wallet, data loading, and every click and keystroke.
 import { createPublicClient, createWalletClient, http, custom, formatUnits, parseAbi } from "./vendor.js";
-import { readStatic, readPrices, readVault, readWallet, readActivity, getTestUsd, deposit, redeem, redeemInKind, rebalance, readEarn, readMadeList, findMade } from "./lib.js";
+import { readStatic, readPrices, readVault, readWallet, readActivity, getTestUsd, deposit, redeem, redeemInKind, rebalance, readEarn, readEarnBefore, readMadeList, findMade } from "./lib.js";
 import {
   state, params, chain, chainId, explorer, $, esc, route, blankForm, num, short, title, txLink,
   parseAmount, explain, toast, bySymbol,
@@ -303,8 +303,8 @@ async function refresh() {
     readPrices(pub, dep),
     user ? readWallet(pub, dep, user) : null,
   ]);
-  const earn = dep.earn ? await readEarn(pub, dep, vaults, user).catch(() => state.earn) : null;
-  Object.assign(state, { vaults, prices, purse, earn });
+  const [earn, earnBefore] = dep.earn ? await Promise.all([readEarn(pub, dep, vaults, user).catch(() => state.earn), readEarnBefore(pub, dep, vaults, user).catch(() => state.earnBefore)]) : [null, []];
+  Object.assign(state, { vaults, prices, purse, earn, earnBefore });
   $("#net").classList.remove("off");
   render(true);
 }

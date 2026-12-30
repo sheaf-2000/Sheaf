@@ -251,7 +251,7 @@ const KINDS = {
   Rebalanced: ["Rebalance", (a) => `cost ${money(a.navBefore > a.navAfter ? a.navBefore - a.navAfter : 0n)}`],
 };
 const FILTERS = [["all", "All"], ["Deposited", "Deposits"], ["Redeemed", "Withdrawals"], ["Rebalanced", "Rebalances"], ["Created", "New bundles"], ["earn", "Earn"], ["mine", "Mine"]];
-const inEarn = (e) => e.vault.toLowerCase() === state.dep.earn?.toLowerCase();
+const inEarn = (e) => [state.dep.earn, ...(state.dep.earnBefore ?? [])].some((a) => a?.toLowerCase() === e.vault.toLowerCase());
 /** On-chain events as a table. */
 export const eventRows = (list) => `<table><tbody>${list.map((e) => {
   const v = everyVault().find((x) => x.address.toLowerCase() === (e.args.index ?? e.args.vault ?? e.vault).toLowerCase()), [kind, what] = KINDS[e.type];
@@ -299,7 +299,7 @@ function proofView() {
     </dl></section>
     <section class="card"><h2>Contracts</h2><dl class="terms">
       ${state.vaults.map((x) => row(esc(name(x)), copyable(x.address))).join("")}
-      ${d.earn ? row("Earn", copyable(d.earn)) : ""}${d.factory ? row("Bundle maker", copyable(d.factory)) : ""}${row("Prices", copyable(d.oracle))}${row("Exchange", copyable(d.exchange))}${row("Test dollar", copyable(d.usd))}
+      ${d.earn ? row("Earn", copyable(d.earn)) : ""}${(d.earnBefore ?? []).map((a) => row("Earn, earlier pool", copyable(a))).join("")}${d.factory ? row("Bundle maker", copyable(d.factory)) : ""}${row("Prices", copyable(d.oracle))}${row("Exchange", copyable(d.exchange))}${row("Test dollar", copyable(d.usd))}
       ${row("Stock tokens", d.stocks.map((s) => addrLink(s.address, "t" + s.ticker)).join(", "))}
       ${row("Source code", '<a href="https://github.com/sheaf-2000/Sheaf" target="_blank" rel="noopener">GitHub</a>')}
       ${state.launch ? row("Deployed", dayOf(state.launch)) : ""}

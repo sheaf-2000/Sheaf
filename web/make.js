@@ -119,7 +119,7 @@ const QA = () => [
   ["What do I earn?", `${pct(state.fixed.make.feeBps, 2)} of every deposit, and of every withdrawal to dollars, goes straight to the wallet that made the bundle. Leaving with the stocks themselves is free, so that pays nothing.`],
   ["Can I change it later?", "No, and nobody else can. People who buy it know the mix will never be swapped. If you want a different mix, make a new one."],
   ["Who can buy it?", "Anyone. It appears here and has its own page to share. It is a normal token, so it can be sent around too."],
-  ["Can people borrow against it?", `Not yet. Earn only takes ${lentNames()}, because a brand new mix has not been judged for risk.`],
+  ["Can people borrow against it?", "Not yet. Earn only takes our own indexes, because a brand new mix has not been judged for risk."],
 ];
 
 // ---------------------------------------------------------------------- page

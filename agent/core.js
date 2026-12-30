@@ -80,8 +80,8 @@ export async function runPass({ pub, wallet, dep, source = "live", minGapSec = 0
   }
 
   // 5. repay lenders out of any loan past its safety limit; one sale may not be enough
-  if (dep.earn) {
-    const earn = { address: dep.earn, abi: EARN };
+  for (const pool of [dep.earn, ...(dep.earnBefore ?? [])].filter(Boolean)) {
+    const earn = { address: pool, abi: EARN };
     const n = await pub.readContract({ ...earn, functionName: "loanCount" });
     const loans = n ? await pub.readContract({ ...earn, functionName: "openLoans", args: [0n, n > 300n ? 300n : n] }) : [];
     for (const l of loans) {

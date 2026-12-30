@@ -53,3 +53,20 @@ export function stats(values) {
   const vol = Math.sqrt(rets.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, rets.length - 1)) * Math.sqrt(252);
   return { ret: values.at(-1) / values[0] - 1, dd, vol };
 }
+
+/** The sharpest fall over `days` trading days or fewer, as a share: 0.11 is 11%. */
+export function worstFall(values, days) {
+  let worst = 0;
+  for (let i = 1; i < values.length; i++) for (let k = 1; k <= days && k <= i; k++) worst = Math.max(worst, 1 - values[i] / values[i - k]);
+  return worst;
+}
+/** Take a loan at `borrow` of the value on every day: the share of them that would have passed `safe` by now, with `rate` interest a year. */
+export function soldSince(values, borrow, safe, rate = 0) {
+  const at = (i) => values[i] / (1 + rate / 252) ** i; // value measured against a loan that keeps growing
+  let low = Infinity, sold = 0;
+  for (let i = values.length - 1; i > 0; i--) {
+    low = Math.min(low, at(i));
+    if (low < (at(i - 1) * borrow) / safe) sold++;
+  }
+  return sold / Math.max(1, values.length - 1);
+}

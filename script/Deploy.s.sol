@@ -50,6 +50,19 @@ contract Deploy is Script {
         );
     }
 
+    /// Lending against all six. The more an index moves, the less can be borrowed against it: at the
+    /// limit, each one has room for its own worst week of the past year before any of it is sold.
+    function _lending(TestUSD usd) internal returns (EarnVault) {
+        //                          Mag 7         Crypto Chips Banks Energy Health
+        uint16[6] memory most = [uint16(5000), 3500, 4000, 5000, 5000, 5500];
+        uint16[6] memory safe = [uint16(6500), 5000, 5500, 6500, 6500, 7000];
+        address[] memory ix = new address[](6);
+        uint16[] memory borrowBps = new uint16[](6);
+        uint16[] memory safetyBps = new uint16[](6);
+        for (uint256 i; i < 6; i++) (ix[i], borrowBps[i], safetyBps[i]) = (indexes[i], most[i], safe[i]);
+        return new EarnVault(IERC20(address(usd)), ix, borrowBps, safetyBps);
+    }
+
     function run() external {
         require(block.chainid == 763373 || block.chainid == 31337, "testnet or local only");
 
@@ -143,14 +156,7 @@ contract Deploy is Script {
         (p[0], p[1], p[2], p[3], p[4]) = (35, 36, 37, 48, 49);
         _even("Sheaf Health Index", "sHEALTH", p);
 
-        // Lending against the first two. The crypto index moves more, so its limits are tighter.
-        address[] memory ix = new address[](2);
-        uint16[] memory borrowBps = new uint16[](2);
-        uint16[] memory safetyBps = new uint16[](2);
-        (ix[0], ix[1]) = (indexes[0], indexes[1]);
-        (borrowBps[0], borrowBps[1]) = (5000, 3500);
-        (safetyBps[0], safetyBps[1]) = (6500, 5000);
-        EarnVault earn = new EarnVault(IERC20(address(usd)), ix, borrowBps, safetyBps);
+        EarnVault earn = _lending(usd);
         usd.drip(); // test dollars, so there is something to borrow from the start
         usd.approve(address(earn), 8_000e6);
         earn.deposit(8_000e6, deployer);

@@ -17,3 +17,8 @@ runs = 500
 [rpc_endpoints]
 ink_sepolia = "https://rpc-gel-sepolia.inkonchain.com"
 local = "http://127.0.0.1:8545"
+
+[invariant]
+runs = 150
+depth = 80
+fail_on_revert = true

@@ -182,8 +182,8 @@ export function rebalance(pub, wallet, vault) {
 // ---------------------------------------------------------------------- earn
 
 /** The lending pool, every open loan, and what this user has lent and borrowed. */
-export async function readEarn(pub, dep, vaults, user) {
-  const c = { address: dep.earn, abi: EARN };
+export async function readEarn(pub, dep, vaults, user, pool = dep.earn) {
+  const c = { address: pool, abi: EARN };
   const read = (functionName, args = []) => pub.readContract({ ...c, functionName, args });
   const [assets, debt, available, reserve, utilBps, borrowBps, lendBps, open, ...markets] = await Promise.all([
     read("totalAssets"), read("totalDebt"), read("available"), read("reserve"), read("utilizationBps"), read("borrowRateBps"), read("lendRateBps"),
@@ -198,7 +198,13 @@ export async function readEarn(pub, dep, vaults, user) {
     })]);
     if (shares) lent = await read("convertToAssets", [shares]);
   }
-  return { assets, debt, available, reserve, utilBps: Number(utilBps), borrowBps: Number(borrowBps), lendBps: Number(lendBps), open, loans, shares, lent };
+  return { pool, assets, debt, available, reserve, utilBps: Number(utilBps), borrowBps: Number(borrowBps), lendBps: Number(lendBps), open, loans, shares, lent };
+}
+/** Pools from before this one, where this user still has something. A pool's rules never change, so new rules mean a new pool. */
+export async function readEarnBefore(pub, dep, vaults, user) {
+  if (!user) return [];
+  const all = await Promise.all((dep.earnBefore ?? []).map((pool) => readEarn(pub, dep, vaults, user, pool)));
+  return all.filter((e) => e.shares || e.loans.some((l) => l.locked || l.debt));
 }
 
 /** Test-run a call first, so a refusal comes back as a reason. An approval can take a moment to be seen. */
@@ -276,10 +282,13 @@ const CHUNKS = 9n;
 const toEvent = (l, time) => ({ type: l.eventName, vault: l.address, account: l.args.user ?? l.args.owner ?? l.args.caller ?? l.args.maker, args: l.args, tx: l.transactionHash, time, block: l.blockNumber, i: l.logIndex });
 const newest = (a, b) => (a.block === b.block ? b.i - a.i : a.block > b.block ? -1 : 1);
 
+/** Every contract whose events belong in the ledger. */
+const everything = (dep) => [...dep.vaults, dep.earn, ...(dep.earnBefore ?? []), dep.factory].filter(Boolean);
+
 /** Everything the contracts have ever logged, newest first, a page at a time, from the block explorer. */
 async function fromExplorer(url, dep, prev) {
   const next = {}, all = [...(prev?.all ?? [])];
-  const asks = prev ? Object.entries(prev.next) : [...dep.vaults, dep.earn, dep.factory].filter(Boolean).map((a) => [a, null]);
+  const asks = prev ? Object.entries(prev.next) : everything(dep).map((a) => [a, null]);
   await Promise.all(asks.map(async ([a, page]) => {
     const res = await fetch(`${url}/api/v2/addresses/${a}/logs${page ? `?${new URLSearchParams(page)}` : ""}`);
     if (res.status === 404) return; // nothing logged there yet
@@ -314,7 +323,7 @@ export async function readActivity(pub, dep, before) {
   const spans = [];
   for (let end = to; end >= first && spans.length < CHUNKS; end -= CHUNK) spans.push([end - CHUNK + 1n > first ? end - CHUNK + 1n : first, end]);
   const from = spans.at(-1)[0];
-  const address = [...dep.vaults, dep.earn, dep.factory].filter(Boolean);
+  const address = everything(dep);
   const logs = (await Promise.all(spans.map(([fromBlock, toBlock]) => pub.getLogs({ address, events: EVENTS, fromBlock, toBlock })))).flat();
   const blocks = [...new Set(logs.map((l) => l.blockNumber))];
   const stamps = Object.fromEntries(await Promise.all(blocks.map(async (n) => [n, Number((await pub.getBlock({ blockNumber: n })).timestamp)])));

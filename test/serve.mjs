@@ -1,5 +1,5 @@
 // Local stand-in for the hosted site: serves web/ and answers /api/history with made-up prices,
-// so the charts can be checked without reaching a real price source.
+// so the charts can be checked without reaching a real price source. HISTORY=<file> serves saved real ones instead.
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
@@ -92,7 +92,7 @@ function hours() {
 createServer(async (req, res) => {
   const path = new URL(req.url, "http://x").pathname;
   if (path === "/api/mcp") return agents(req, res);
-  if (path === "/api/history") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(history()));
+  if (path === "/api/history") return res.writeHead(200, { "content-type": "application/json" }).end(process.env.HISTORY ? await readFile(process.env.HISTORY) : JSON.stringify(history()));
   if (path === "/api/hedge") return hedge(req, res).catch((e) => { console.error(e); res.writeHead(502).end(); });
   if (path === "/api/nado" && req.url.includes("hours")) return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(hours()));
   if (path === "/api/nado") return nado().then((x) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(x)), () => res.writeHead(502).end());

@@ -8,7 +8,7 @@ One token that holds a whole basket of tokenized stocks at fixed weights.
 - **Six ready-made indexes**: Mag 7, Crypto Equities, Chips, Banks, Energy and Health.
 - **Make your own**: pick 2 to 20 of 50 stocks, set the shares, name it, and get a token anyone can buy. Its maker earns the fees. Nobody can change it afterwards.
 - **Agents**: connect your own AI agent. It reads Sheaf and fills in a form. Only your wallet can sign.
-- **Earn**: lend test dollars for interest, or borrow them against a bundle without selling it.
+- **Earn**: lend test dollars for interest, or borrow them against any of the six indexes without selling it.
 
 **Live site:** https://sheafindex.com
 
@@ -43,7 +43,7 @@ On testnet the dollars (tUSD) and stocks (tAAPL…) are valueless test tokens, t
 | `script/Deploy.s.sol` | deploys everything and writes `web/deployments.<chainId>.json` |
 | `agent/` | pushes real stock prices, rebalances drifted indexes and sells down unsafe loans |
 | `web/` | the web app: Indexes, Make, Stocks, Earn, Agents, Portfolio with faucet, Ledger, Proof, Docs |
-| `test/*.t.sol` | 41 contract tests, including fuzz and random-sequence tests |
+| `test/*.t.sol` | 48 contract tests, including fuzz and random-sequence tests |
 | `test/activity.mjs` | checks how the site reads its history |
 | `test/mcp.mjs` | drives the agent connection with the official MCP clients, new and old |
 | `test/smoke.mjs` | end-to-end check on a local chain using the web app's own code |
@@ -52,7 +52,7 @@ On testnet the dollars (tUSD) and stocks (tAAPL…) are valueless test tokens, t
 
 ## Live on Ink Sepolia
 
-Deployed 28 Dec 2026. Chips, Banks, Energy, Health and ten more stocks followed on 30 Dec 2026. Addresses are in `web/deployments.763373.json`.
+Deployed 28 Dec 2026. Chips, Banks, Energy, Health, ten more stocks and an Earn pool for all six indexes followed on 30 Dec 2026. Addresses are in `web/deployments.763373.json`.
 
 | Contract | Address |
 |---|---|
@@ -62,13 +62,15 @@ Deployed 28 Dec 2026. Chips, Banks, Energy, Health and ten more stocks followed 
 | Banks Index (sBANKS) | `0x7C99C8e1Db66d2686d62c2166505d2F7D1f301C4` |
 | Energy Index (sENERGY) | `0x2C7efCE3BB82249C6802C64B0C94bb2810afa2A1` |
 | Health Index (sHEALTH) | `0x841b21Fcd66107b7191D4BF787aB8068641E1F64` |
-| Earn | `0xcb678a86633fa07755243Dc5958f577055E15153` |
+| Earn | `0xB7348672c8B39d45DfDe174dE519BD46cC3a1E3e` |
 | Bundle maker | `0x7afE6E0ACb20D9f139320235F2D2D21844644DF7` |
 | Test dollar (tUSD) | `0xEF2DFDC05c7DD416d77c5682a659E481643b0222` |
 | Price oracle | `0x7844D59dba1bd0d7128B0D5af44fd3aC0d65db9a` |
 | Test exchange | `0xEA9C2fDc74E5f334DD38DeA423E64D8b7594677d` |
 
 The stock list in a bundle maker is fixed, so the one that lists 50 stocks replaced an earlier one with 40 (`0x90e66f09263FbDFFBB8195C25C81aF8a16b4dD0F`), which nobody had used.
+
+An Earn pool's rules are fixed too, so the one that takes all six indexes replaced an earlier one that took only Mag 7 and Crypto Equities (`0xcb678a86633fa07755243Dc5958f577055E15153`). The earlier pool still works. Anyone with money in it sees it on the Earn page and can take it out, and the agent still watches its loans.
 
 Deployer, oracle keeper and fee treasury are all the testnet-only wallet `0xcF902885e9DCA28889FD7668A26784E3b999344B`. Its key lives only in the Vercel project's `PRIVATE_KEY` setting.
 
@@ -126,7 +128,7 @@ This is a testnet build. Going live with real assets needs, at minimum:
 
 ## Status
 
-Live on Ink Sepolia: all six indexes, Earn and the bundle maker are deployed, and the hosted agent is pushing real prices. Contract tests pass, and the web page (faucet, deposit, both kinds of withdrawal, lend, borrow, repay) was run end to end in headless Chrome against a local chain with a stand-in wallet. The page has not been tried with a real wallet app yet.
+Live on Ink Sepolia: all six indexes, Earn for all six and the bundle maker are deployed, and the hosted agent is pushing real prices. Contract tests pass, and the web page (faucet, deposit, both kinds of withdrawal, lend, borrow, repay) was run end to end in headless Chrome against a local chain with a stand-in wallet. The page has not been tried with a real wallet app yet.
 
 ## The interface
 
@@ -136,7 +138,7 @@ The site is plain ES modules in `web/`, with no framework. `npm run build` makes
 - `ui/stage.js` the live 3D bundle (three.js, built into `web/stage.js`): one rod per stock, height is today's move; add `?quality=full` to stop it dropping detail on slow machines
 - `views.js` every page
 - `home.js` the long home page: price strip, the six indexes side by side, market table, steps, calculator, comparison
-- `earn.js` the Earn page: lend, borrow, repay, and the open loans
+- `earn.js` the Earn page: lend, borrow, repay, what each index allows, and the open loans
 - `agents.js` the Agents page, `handoff.js` links that fill in a form
 - `make.js` the Make page: stock picker, shares, preview, and bundles people made
 - `logos.js` company logos from Ticker Logos; the footer credit link is a condition of using them
@@ -172,8 +174,24 @@ nor the bundles have an owner. The agent rebalances made bundles too, up to six 
 ## Earn
 
 `src/EarnVault.sol` is a lending pool (ERC-4626 for lenders). Bundle holders lock index tokens and borrow
-test dollars: up to 50% against Mag 7 (sold past 65%), 35% against Crypto Equities (sold past 50%). Those two were set
-when the pool was made and cannot change, so borrowing against the newer indexes needs a new pool.
+test dollars without selling them. One pool serves all six indexes, and each has its own limits:
+
+| Index | Borrow up to | Sold past | Can fall first | Its worst week in a year |
+|---|---|---|---|---|
+| Health | 55% | 70% | 21% | 8% |
+| Mag 7 | 50% | 65% | 23% | 11% |
+| Banks | 50% | 65% | 23% | 11% |
+| Energy | 50% | 65% | 23% | 11% |
+| Chips | 40% | 55% | 27% | 24% |
+| Crypto Equities | 35% | 50% | 30% | 26% |
+
+The rule behind them: a loan at its limit must have room for that index's own worst week (five trading days or
+fewer) in a year of real closing prices, 30 Dec 2025 to 29 Dec 2026. That is room for a bad week, not a bad year. The
+Earn page works the last column out again from today's prices, next to how many such loans would have been sold.
+
+The limits are set when a pool is made and cannot change. Bundles people make are not accepted. Each loan stands
+alone against its own index, but lenders share one pool, so a loss on any index is shared by all of them.
+
 A tenth of interest and 3% of each forced sale build a reserve that takes losses before lenders.
 Nobody can withdraw that reserve, and the contract has no owner. The agent sells down unsafe loans on every pass.
 

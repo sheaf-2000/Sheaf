@@ -1,9 +1,9 @@
 // End-to-end check against a local chain, using the same code the web page runs (web/lib.js).
 //   anvil  +  forge script Deploy --rpc-url local  +  agent --once   then:  node test/smoke.mjs
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createPublicClient, createWalletClient, http, privateKeyToAccount, parseUnits } from "../web/vendor.js";
-import { CHAINS, readStatic, readVault, readWallet, readActivity, getTestUsd, deposit, redeem, redeemInKind, rebalance, ORACLE, readEarn, lend, unlend, borrow, repay, createBundle, readMadeList, findMade } from "../web/lib.js";
+import { CHAINS, readStatic, readVault, readWallet, readActivity, getTestUsd, deposit, redeem, redeemInKind, rebalance, ORACLE, readEarn, readEarnBefore, lend, unlend, borrow, repay, createBundle, readMadeList, findMade } from "../web/lib.js";
 
 const dep = JSON.parse(readFileSync(new URL("../web/deployments.31337.json", import.meta.url), "utf8"));
 const chain = CHAINS[31337];
@@ -80,7 +80,7 @@ for (const address of dep.vaults) {
   await lend(pub, wallet, dep, parseUnits("1000", 6));
   let s = await load();
   assert.ok(s.earn.lent >= parseUnits("999.99", 6), "lent");
-  assert.deepEqual(s.earn.loans.map((l) => l.index), dep.vaults.slice(0, 2), "only the first two can be borrowed against");
+  assert.deepEqual(s.earn.loans.map((l) => [l.index, l.maxBps, l.safeBps]), [[5000, 6500], [3500, 5000], [4000, 5500], [5000, 6500], [5000, 6500], [5500, 7000]].map((x, i) => [dep.vaults[i], ...x]), "all six, each with its own limit");
   await borrow(pub, wallet, dep, s.vaults[0], s.vaults[0].userShares, parseUnits("950", 6));
   s = await load();
   assert.equal(s.vaults[0].userShares, 0n);
@@ -114,6 +114,48 @@ for (const address of dep.vaults) {
   for (const t of ["Deposit", "Borrowed", "Liquidated", "Repaid", "Withdraw"]) assert.ok(acts.events.some((e) => e.type === t), t);
   await setAll(100n, 70n);
   console.log("earn: repaid, tokens back, withdrew");
+
+  // a loan against each of the six, then the chip stocks fall and nothing else does
+  s = await load();
+  for (const v of s.vaults) await deposit(pub, wallet, dep, v, parseUnits("300", 6), spreadBps);
+  s = await load();
+  for (const [i, v] of s.vaults.entries()) await borrow(pub, wallet, dep, v, v.userShares, parseUnits(String(Math.floor((Number(v.userValue) / 1e18) * (s.earn.loans[i].maxBps / 1e4 - 0.01))), 6)); // a point under each limit
+  s = await load();
+  assert.equal(s.earn.open.length, 6);
+  const chips = s.vaults[2].components, old = await Promise.all(chips.map((c) => pub.readContract({ address: dep.oracle, abi: ORACLE, functionName: "entries", args: [c.address ?? c.token] })));
+  const setChips = async (f) => pub.waitForTransactionReceipt({ hash: await keeperWallet.writeContract({ address: dep.oracle, abi: ORACLE, functionName: "setPrices", args: [chips.map((c) => c.address ?? c.token), old.map((x) => (x[0] * f) / 100n)] }) });
+  await setChips(60n);
+  const only = await runPass({ pub: bot.pub, wallet: bot.wallet, dep, source: "sim" }), after = await load();
+  assert.equal(only.liquidated.length, 1, "only the loan against Chips is sold down");
+  for (const [i, l] of after.earn.loans.entries()) assert.ok(i === 2 ? l.debt < s.earn.loans[i].debt : l.debt >= s.earn.loans[i].debt, `${after.vaults[i].symbol} loan`);
+  await setChips(100n);
+  for (const l of after.earn.loans) await repay(pub, wallet, dep, after.vaults.find((v) => v.address === l.index), 0n, true, l.debt);
+  assert.equal((await load()).earn.open.length, 0);
+  console.log("earn: a loan against each of six; Chips fell alone and only that loan was sold down");
+
+  // an earlier pool: the bot still watches it, and people can still leave
+  const art = JSON.parse(readFileSync(new URL("../out/EarnVault.sol/EarnVault.json", import.meta.url), "utf8"));
+  const made = await pub.waitForTransactionReceipt({ hash: await keeperWallet.deployContract({ abi: art.abi, bytecode: art.bytecode.object, args: [dep.usd, dep.vaults.slice(0, 2), [5000, 3500], [6500, 5000]] }) });
+  const before = { ...dep, earn: made.contractAddress }, now = { ...dep, earnBefore: [made.contractAddress] };
+  s = await load();
+  assert.deepEqual(await readEarnBefore(pub, now, s.vaults, user.address), [], "nothing there yet");
+  await lend(pub, wallet, before, parseUnits("600", 6));
+  await borrow(pub, wallet, before, s.vaults[0], parseUnits("200", 18), (200n * s.vaults[0].sharePrice * 49n) / 10n ** 14n);
+  let [was0] = await readEarnBefore(pub, now, s.vaults, user.address);
+  assert.ok(was0.lent >= parseUnits("599.99", 6) && was0.loans.length === 2 && was0.loans[0].debt > 0n);
+  await setAll(65n, 100n);
+  assert.equal((await runPass({ pub: bot.pub, wallet: bot.wallet, dep: now, source: "sim" })).liquidated.length, 1, "the bot watches earlier pools too");
+  await setAll(100n, 65n);
+  [was0] = await readEarnBefore(pub, now, s.vaults, user.address);
+  if (was0.loans[0].debt || was0.loans[0].locked) await repay(pub, wallet, before, s.vaults[0], 0n, true, was0.loans[0].debt);
+  await unlend(pub, wallet, before, 0n, was0.shares);
+  assert.deepEqual(await readEarnBefore(pub, now, s.vaults, user.address), [], "all out");
+  assert.ok((await readActivity(pub, now)).events.some((e) => e.vault.toLowerCase() === made.contractAddress.toLowerCase()), "its history stays in the ledger");
+  // leave something in it for the browser test's wallet
+  await pub.waitForTransactionReceipt({ hash: await wallet.writeContract({ address: dep.usd, abi: art.abi, functionName: "approve", args: [made.contractAddress, parseUnits("300", 6)] }) });
+  await pub.waitForTransactionReceipt({ hash: await wallet.writeContract({ address: made.contractAddress, abi: art.abi, functionName: "deposit", args: [parseUnits("300", 6), "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"] }) });
+  writeFileSync(new URL("../web/deployments.31337.json", import.meta.url), JSON.stringify(now));
+  console.log("earlier pool: watched, repaid, emptied");
 }
 // ---- a bundle someone makes: twenty stocks, then the agent keeps it balanced
 {

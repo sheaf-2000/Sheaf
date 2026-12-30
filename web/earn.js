@@ -1,14 +1,16 @@
 // The Earn page: lend test dollars, or borrow them against a bundle without selling it.
 import { formatUnits } from "./vendor.js";
 import { lend, unlend, borrow, repay, liquidate } from "./lib.js";
-import { state, $, esc, num, usd, pct, trimPct, short, listed, parseAmount, toast } from "./core.js";
-import { row, name, vhref, picked } from "./views.js";
+import { state, $, esc, num, usd, pct, trimPct, short, listed, count, parseAmount, toast } from "./core.js";
+import { row, name, vhref, picked, past } from "./views.js";
+import { worstFall, soldSince } from "./backtest.js";
 import { faqHtml } from "./docs.js";
 
 const E18 = 10n ** 18n, E12 = 10n ** 12n;
 /** Indexes the pool lends against. The one on show is the one picked elsewhere on the site, if it takes that. */
 export const lendable = () => state.vaults.filter((v) => state.earn?.loans.some((l) => l.index === v.address));
-export const lentNames = () => listed(lendable().map((v) => esc(name(v)))) || "some of our own indexes";
+const takesAll = () => lendable().length > 0 && lendable().length === state.vaults.length;
+export const lentNames = () => (takesAll() ? `all ${count(state.vaults.length)} of our own indexes` : listed(lendable().map((v) => esc(name(v)))) || "some of our own indexes");
 const chosen = () => (lendable().includes(picked()) ? picked() : lendable()[0]);
 const L = () => (state.ui.lend ??= { tab: "in", amount: "", all: false });
 const B = () => {
@@ -21,6 +23,9 @@ const worth = (v, tokens) => (tokens * v.sharePrice) / E18 / E12; // tUSD units
 const share = (debt, value) => (value > 0n ? (Number(debt) / Number(value)) * 100 : debt > 0n ? 100 : 0);
 /** "Safe unless it falls this much." */
 const room = (at, safeBps) => Math.max(0, 1 - at / (safeBps / 100));
+/** The sharpest fall of an index over one trading week, in the past year of real prices. */
+const worstWeek = (v) => { const nav = past(v, "1y")?.nav; return nav ? worstFall(nav, 5) : null; };
+const whole = (x) => (x == null ? "–" : `${(x * 100).toFixed(0)}%`);
 
 /** The loan as it stands, and as it would be with what is typed in. */
 function plan() {
@@ -50,8 +55,8 @@ export function lendOut() {
 export function loanOut() {
   const { v, l, add, at, out, value } = plan(), b = B();
   if (b.tab === "out") {
-    const after = share(l.debt + out, value);
-    return `${meter(after, l)}<dl class="quote">${row("You get", `${num(out, 6)} tUSD`)}${row("Interest now", `${pct(state.earn.borrowBps, 2)} a year`)}${add || l.locked ? row("Safe unless it falls", `${(room(after, l.safeBps) * 100).toFixed(0)}%`) : ""}</dl>`;
+    const after = share(l.debt + out, value), has = add || l.locked, left = room(has ? after : at, l.safeBps), week = worstWeek(v);
+    return `${meter(after, l)}<dl class="quote">${row("You get", `${num(out, 6)} tUSD`)}${row("Interest now", `${pct(state.earn.borrowBps, 2)} a year`)}${has || !state.user ? row("Safe unless it falls", `<span class="${week != null && left < week ? "down" : ""}">${(left * 100).toFixed(0)}%</span>`) : ""}${week == null ? "" : row("Its worst week, past year", `${whole(week)} down`)}</dl>`;
   }
   const a = b.all ? l.debt : parseAmount(b.amount, 6) ?? 0n, left = a >= l.debt ? 0n : l.debt - a;
   return `${meter(share(left, worth(v, l.locked)), l)}<dl class="quote">${row("Left to repay", `${num(left, 6)} tUSD`)}${row("You get back", left ? "Nothing yet" : `${num(l.locked, 18, 2)} ${esc(v.symbol)}`)}</dl>`;
@@ -71,7 +76,7 @@ function lendCard() {
 }
 function loanCard() {
   const p = plan(), { v, l } = p, b = B(), out = b.tab === "out";
-  const pick = `<div class="seg sm" role="group" aria-label="Bundle">${lendable().map((x) => `<button data-spec="${state.vaults.indexOf(x)}" aria-pressed="${x === v}">${esc(name(x))}</button>`).join("")}</div>`;
+  const pick = `<div class="seg sm${lendable().length > 3 ? " six" : ""}" role="group" aria-label="Bundle">${lendable().map((x) => `<button data-spec="${state.vaults.indexOf(x)}" aria-pressed="${x === v}">${esc(name(x))}</button>`).join("")}</div>`;
   let body;
   if (out) body = `${field("lock-amt", b.lock, esc(v.symbol), "Bundle tokens to lock")}
       ${state.user ? `<button type="button" class="have" data-earn="lock-max">${num(v.userShares, 18, 2)} ${esc(v.symbol)} to lock</button>${v.userShares || l.locked ? "" : `<p class="mute"><a href="${vhref(v)}">Get ${esc(v.symbol)} first</a></p>`}` : ""}
@@ -81,7 +86,31 @@ function loanCard() {
   else if (!l.debt) body = `<div class="empty">${l.locked ? `Nothing to repay. ${num(l.locked, 18, 2)} ${esc(v.symbol)} is still locked.` : `No loan against ${esc(name(v))}.`}</div>${l.locked ? `<button type="button" class="btn wide" data-earn="unlock">Take it back</button>` : state.user ? "" : go("")}`;
   else body = `${field("repay-amt", b.amount, "tUSD", "Dollars to repay")}<button type="button" class="have" data-earn="repay-max">${num(l.debt, 6)} tUSD owed. Repay it all</button>
       <div id="loan-out">${loanOut()}</div>${go("Repay")}`;
-  return `<section class="card coupon2"><header><h2>Borrow</h2>${pick}</header>${tabs("loan", b.tab, [["out", "Borrow"], ["back", "Repay"]])}<form data-eform="loan" novalidate>${body}</form></section>`;
+  return `<section class="card coupon2"><header><h2>Borrow</h2>${lendable().length > 3 ? `<p class="mute">Up to ${trimPct(l.maxBps)} of its value</p>` : pick}</header>${lendable().length > 3 ? pick : ""}${tabs("loan", b.tab, [["out", "Borrow"], ["back", "Repay"]])}<form data-eform="loan" novalidate>${body}</form></section>`;
+}
+
+/** What the pool allows on each index, from the contract, beside how hard it really fell, from a year of closes. */
+function limitsCard() {
+  const at = chosen(), rows = lendable().map((v) => {
+    const l = state.earn.loans.find((x) => x.index === v.address), nav = past(v, "1y")?.nav;
+    return { v, l, can: 1 - l.maxBps / l.safeBps, week: nav ? worstFall(nav, 5) : null, sold: nav ? soldSince(nav, l.maxBps, l.safeBps, 0.08) : null };
+  }).sort((a, b) => b.l.maxBps - a.l.maxBps);
+  const known = rows.every((r) => r.week != null), holds = known && rows.every((r) => r.week < r.can), top = Math.max(...rows.map((r) => Math.max(r.can, r.week ?? 0)));
+  return `<section class="card"><header class="sec-head"><div><h2>What each index allows</h2><p class="mute">The calmer the index, the more you can borrow against it.${holds ? " At its limit, each one still has room for its own worst week of the past year." : known ? " Some have had a worse week in the past year than their limit leaves room for, so borrow less there." : ""}</p></div></header>
+    <table class="race limits"><thead><tr><th>Index</th><th class="num">Borrow up to</th><th class="num hide-s">Sold past</th><th class="hide-s"></th><th class="num">Can fall</th><th class="num">Worst week</th><th class="num hide-s">Sold in a year</th></tr></thead><tbody>
+      ${rows.map(({ v, l, can, week, sold }) => `<tr class="${v === at ? "main" : ""}"><td><a href="${vhref(v)}"><b>${esc(name(v))}</b></a></td><td class="num"><b>${trimPct(l.maxBps)}</b></td><td class="num hide-s">${trimPct(l.safeBps)}</td>
+        <td class="hide-s"><span class="roomy" aria-hidden="true"><i style="width:${((can / top) * 100).toFixed(1)}%"></i><u style="width:${(((week ?? 0) / top) * 100).toFixed(1)}%"></u></span></td><td class="num">${whole(can)}</td><td class="num ${week != null && week >= can ? "down" : ""}">${whole(week)}</td><td class="num hide-s">${whole(sold)}</td></tr>`).join("")}</tbody></table>
+    <p class="mute by">Can fall is how far the index can drop before a loan at its limit is sold. Worst week is its sharpest fall over five trading days or fewer. Sold in a year is how many loans at the limit, one taken on every day of the past year, would have been sold by now. Borrow less and you get more room. Simulated from real closing prices, with 8% interest a year, the rate when 80% of the pool is lent.</p></section>`;
+}
+/** Money this user left in an earlier pool. It keeps its own rules, and stays open for taking everything out. */
+function beforeCard() {
+  const olds = state.earnBefore ?? [], off = state.busy ? "disabled" : "";
+  if (!olds.length) return "";
+  return `<section class="card before"><header class="sec-head"><div><h2>You have money in our earlier pool</h2><p class="mute">A pool’s rules never change, so taking all six indexes meant a new one. The earlier pool still works, and only you can take this out.</p></div></header>
+    <dl class="terms">${olds.map((e, i) => `${e.shares ? row("You lent", `${num(e.lent, 6)} tUSD <button class="btn small" data-earn="old-out" data-pool="${i}" ${off || (e.available ? "" : "disabled")}>Take it out</button>`) : ""}${e.loans.filter((l) => l.locked || l.debt).map((l) => {
+      const v = byAddr(l.index);
+      return row(l.debt ? `You owe against ${esc(name(v))}` : `Locked ${esc(v.symbol)}`, `${l.debt ? `${num(l.debt, 6)} tUSD` : num(l.locked, 18, 2)} <button class="btn small" data-earn="old-back" data-pool="${i}" data-index="${l.index}" ${off}>${l.debt ? "Repay it all" : "Take it back"}</button>`);
+    }).join("")}`).join("")}</dl></section>`;
 }
 
 /** Both rates against how much of the pool is lent out. Same numbers as the contract. */
@@ -105,7 +134,9 @@ function loansCard() {
     }).join("")}</tbody></table>` : `<div class="empty">No loans yet.</div>`}</section>`;
 }
 const QA = () => [
-  ["Which indexes can I borrow against?", `${lentNames()}, for now. The pool’s rules were fixed when it was made, so newer indexes need a new pool.`],
+  ["Which indexes can I borrow against?", `${takesAll() ? `All ${count(state.vaults.length)} of our own` : lentNames()}. Bundles people make are not accepted, because a brand new mix has not been judged for risk. The pool’s rules were fixed when it was made, and nobody can change them.`],
+  ["Why is each limit different?", "An index that moves more needs more room. Each limit leaves space for that index’s own worst week in a year of real prices before any of it is sold. That is room for a bad week, not for a bad year, so borrowing less is safer."],
+  ["Can one index drag down my other loans?", "No. Each loan stands alone against its own index. Lenders do share one pool, so if a loan ever failed to cover itself, the reserve would pay first and then all lenders would share what is left of the loss."],
   ["Where does the interest come from?", "Borrowers pay it. A tenth goes to a reserve that covers losses first, and lenders get the rest."],
   ["What happens if my bundle falls?", "Past its safety limit, anyone can sell part of it to repay about half your loan. That costs you 5% of what is sold, plus the bundle’s usual exit cost. If it falls very far, all of it is sold and you get what is left."],
   ["Can lenders lose money?", "Yes. If prices crash faster than loans can be sold, the reserve pays first and lenders share the rest of the loss."],
@@ -118,7 +149,7 @@ export function earnView() {
   if (!e) return `<div class="blank">Earn is not available right now.</div>`;
   return `<div class="page-head"><h1>Put your bundle to work</h1><p class="lede">Lend dollars and earn interest. Or borrow against your bundle without selling it.</p></div>
     <dl class="facts">${row("In the pool", usd(n6(e.assets), 0))}${row("Lent out", usd(n6(e.debt), 0))}${row("Free to borrow", usd(n6(e.available), 0))}${row("Loss reserve", usd(n6(e.reserve)))}</dl>
-    <div class="duo">${lendCard()}${loanCard()}</div>${curve()}${loansCard()}
+    ${beforeCard()}<div class="duo even"><div class="side">${lendCard()}${curve()}</div>${loanCard()}</div>${limitsCard()}${loansCard()}
     <section class="sec"><header class="sec-head"><div><h2>Good to know</h2></div></header>${faqHtml(QA())}</section>`;
 }
 /** The short version for the home page. */
@@ -127,17 +158,18 @@ export function earnTeaser() {
   if (!e) return "";
   return `<section class="sec"><header class="sec-head"><div><h2>Put your bundle to work</h2></div><a class="btn small line" href="#/earn">Open Earn</a></header>
     <div class="duo"><a class="card tease" href="#/earn"><small>Lend dollars</small><b>${e.debt ? pct(e.lendBps, 2) : "5.76%"}</b><span>${e.debt ? "a year now, paid by borrowers" : "a year at 80% lent, paid by borrowers"}</span></a>
-    <a class="card tease" href="#/earn"><small>Borrow against it</small><b>Up to ${Math.max(...e.loans.map((l) => l.maxBps)) / 100}%</b><span>of your bundle’s value, without selling</span></a></div></section>`;
+    <a class="card tease" href="#/earn"><small>${takesAll() ? `Borrow against any of the ${count(state.vaults.length)}` : "Borrow against it"}</small><b>Up to ${Math.max(...e.loans.map((l) => l.maxBps)) / 100}%</b><span>of your bundle’s value, without selling</span></a></div></section>`;
 }
 /** What this user has in Earn, for the portfolio. */
 export function earnHeld() {
-  const e = state.earn, mine = e?.loans.filter((l) => l.locked || l.debt) ?? [];
-  if (!e || (!e.lent && !mine.length)) return "";
+  const pools = [state.earn, ...(state.earnBefore ?? [])].filter(Boolean);
+  const e = { lent: pools.reduce((s, p) => s + p.lent, 0n) }, mine = pools.flatMap((p) => p.loans.filter((l) => l.locked || l.debt));
+  if (!pools.length || (!e.lent && !mine.length)) return "";
   return `<section class="card"><header class="sec-head"><div><h2>Earn</h2></div><a class="btn small line" href="#/earn">Manage</a></header><dl class="terms">${e.lent ? row("Lent", `${num(e.lent, 6)} tUSD`) : ""}
     ${mine.map((l) => { const v = byAddr(l.index); return row(`Locked ${esc(v.symbol)}`, `${num(l.locked, 18, 2)} <small>${usd(n6(worth(v, l.locked)))}</small>`) + (l.debt ? row(`Owed against ${esc(name(v))}`, `${num(l.debt, 6)} tUSD`) : ""); }).join("")}</dl></section>`;
 }
 /** Net dollars this user has in Earn, 18 decimals. */
-export const earnNet = () => (state.earn ? (state.earn.lent + state.earn.loans.reduce((s, l) => s + worth(byAddr(l.index), l.locked) - l.debt, 0n)) * E12 : 0n);
+export const earnNet = () => [state.earn, ...(state.earnBefore ?? [])].filter(Boolean).reduce((sum, e) => sum + e.lent + e.loans.reduce((s, l) => s + worth(byAddr(l.index), l.locked) - l.debt, 0n), 0n) * E12;
 
 // ------------------------------------------------------------------- actions
 export function earnInput(el) {
@@ -161,6 +193,15 @@ export function earnClick(what, el, act, render) {
   if (what === "lock-max") { Object.assign(B(), { lock: formatUnits(v.userShares - (v.userShares % 10n ** 14n), 18), lockAll: true }); return render(); }
   if (what === "repay-max") { Object.assign(B(), { amount: formatUnits(l.debt, 6), all: true }); return render(); }
   if (what === "unlock") return act("Taking your tokens back…", (s) => repay(pub, wallet, dep, v, 0n, true, 0n, s), `${v.symbol} is back in your wallet.`);
+  if (what === "old-out") {
+    const old = state.earnBefore[el.dataset.pool], all = old.lent <= old.available;
+    return act("Taking your dollars out…", (s) => unlend(pub, wallet, { ...dep, earn: old.pool }, all ? 0n : old.available, all ? old.shares : 0n, s), all ? "Your dollars are back in your wallet." : "Took out what was free. The rest is still lent out.");
+  }
+  if (what === "old-back") {
+    const old = state.earnBefore[el.dataset.pool], x = old.loans.find((k) => k.index === el.dataset.index), of = byAddr(x.index);
+    if (x.debt && state.purse && x.debt > state.purse.usd) return toast(`You have ${num(state.purse.usd, 6)} tUSD. Get more in Portfolio.`, "err");
+    return act(x.debt ? "Repaying…" : "Taking your tokens back…", (s) => repay(pub, wallet, { ...dep, earn: old.pool }, of, 0n, true, x.debt, s), `Your ${of.symbol} is back in your wallet.`);
+  }
   if (what === "sell") return act("Selling down the loan…", (s) => liquidate(pub, wallet, dep, el.dataset.user, el.dataset.index, s), "Lenders repaid. Your 2% is in your wallet.");
 }
 export function earnSubmit(kind, act) {

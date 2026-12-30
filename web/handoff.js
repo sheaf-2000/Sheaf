@@ -4,7 +4,7 @@
 // and signs in their own wallet, so a bad link can suggest a step but never take one.
 import { state, esc, blankForm } from "./core.js";
 
-const LENT = ["sMAG7", "sCRYPTO"]; // the indexes Earn lends against, in the order they were deployed
+const LENT = ["sMAG7", "sCRYPTO", "sCHIPS", "sBANKS", "sENERGY", "sHEALTH"]; // the indexes Earn lends against, in the order they were deployed
 const NUMBER = /^\d{1,15}(\.\d{1,18})?$/;
 
 /** Reads the address bar. Fills the form and returns the page it is on, or null if this is not such a link. */
