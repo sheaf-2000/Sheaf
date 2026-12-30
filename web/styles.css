@@ -258,7 +258,7 @@ pre.card{margin:0;overflow-x:auto;font-size:.9rem;line-height:1.7}
 .dials input::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:var(--gold)}
 .card+.facts{margin-top:26px}
 .logo{--s:36px;position:relative;display:inline-grid;place-items:center;flex:none;width:var(--s);height:var(--s);border-radius:50%;background:var(--soft);color:var(--mute);font-style:normal;font-weight:500;font-size:calc(var(--s)*.4);line-height:1;overflow:hidden}
-.logo img{position:absolute;inset:0;width:100%;height:100%;padding:21%;object-fit:contain;background:#fff}.logo.fill img{padding:0;object-fit:cover}
+.logo img{position:absolute;inset:0;width:100%;height:100%;padding:21%;object-fit:contain;background:#fff}.logo.fill img{padding:0;object-fit:cover}.logo.snug img{padding:3%}
 [data-theme=light] .logo:not(.fill){outline:1px solid var(--line);outline-offset:-1px}[data-theme=light] .logo:not(.fill) img{border-radius:50%}
 .logo[data-t=MSTR]{background:#000}.logo[data-t=MSTR] img{background:#000;clip-path:inset(0 0 40%);transform:scale(1.55)}
 @media (max-width:700px){.logo{--s:32px}}

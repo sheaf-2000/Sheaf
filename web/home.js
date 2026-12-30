@@ -47,8 +47,8 @@ function sideBySide() {
     <div class="card racing">${lineChart("side", all[0].b.dates.slice(-n), rows.map((r) => ({ name: name(r.x), values: r.nav, main: r.x === at })), "pct", `The past year, simulated: ${rows.map((r) => `${name(r.x)} ${signed(r.ret, 0)}`).join(", ")}`)}
     <table class="race"><thead><tr><th>Index</th><th class="num">Past year</th><th class="num">Deepest fall</th><th class="num hide-s">Yearly swing</th><th class="num">In step<span class="hide-s"> with the Nasdaq 100</span></th></tr></thead><tbody>
       ${rows.map((r) => `<tr class="${r.x === at ? "main" : ""}"><td><a href="${vhref(r.x)}"><b>${esc(name(r.x))}</b></a></td><td class="num ${tone(r.ret)}">${signed(r.ret, 1)}</td><td class="num">${signed(r.dd, 1)}</td><td class="num hide-s">${(r.vol * 100).toFixed(0)}%</td>
-        <td class="num"><span class="gauge hide-s"><i style="width:${Math.max(0, (r.step ?? 0) * 100).toFixed(0)}%"></i></span><span class="pcent">${r.step == null ? "–" : `${Math.max(0, r.step * 100).toFixed(0)}%`}</span></td></tr>`).join("")}</tbody></table>
-    <p class="mute by">In step is how closely its days follow the Nasdaq 100: 100% is move for move, 0% is no link. Simulated from real closing prices. The past does not predict the future.</p></div></section>`;
+        <td class="num"><span class="gauge hide-s"><i style="width:${Math.max(0, (r.step ?? 0) * 100).toFixed(0)}%"></i></span><span class="pcent">${r.step == null ? "–" : signed(r.step, 0).replace("+", "")}</span></td></tr>`).join("")}</tbody></table>
+    <p class="mute by">In step is how closely its days follow the Nasdaq 100: 100% is move for move, 0% is no link, and below that it leans the other way. Simulated from real closing prices. The past does not predict the future.</p></div></section>`;
 }
 
 // ----------------------------------------------------------- the market table
